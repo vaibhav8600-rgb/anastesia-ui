@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { frameDrawn } from "./boot.js";
 import * as THREE from "three";
 
 // The real device, built procedurally: rounded-square shell, eight radial keys
@@ -109,6 +110,7 @@ export default function Trackball({ values, onScrollTick, tools = true, keyLabel
     } catch {
       setSupported(false);
       el.dataset.fallback = "1";
+      frameDrawn();   // there will be no frame: don't keep the page waiting
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -1008,6 +1010,7 @@ export default function Trackball({ values, onScrollTick, tools = true, keyLabel
       }
 
       renderer.render(scene, camera);
+      frameDrawn();   // the loading screen lifts after the first
       if (moving) wake(); else last = 0;
     };
     ready = true;

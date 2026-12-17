@@ -26,7 +26,8 @@ attached.
 
 Eight tabs. Seven match the original's shape; Firmware is ours.
 
-The keymap editor also opens on its own, from a link on the connect screen. It
+The keymap editor also opens on its own, from its card under "More tools" on
+the connect screen. It
 draws whatever the device reports over ZMK Studio's RPC, so it works with any
 ZMK board that has Studio enabled — no trackball, no stage, none of the twelve
 tabs of settings another firmware has never heard of.
@@ -34,6 +35,8 @@ tabs of settings another firmware has never heard of.
 A polling-rate test opens the same way, and needs no connection at all: it
 reads the pointer, not the device, so it works for any mouse. See
 [Polling rate](#polling-rate).
+
+The NEXUS Touchpad's shortcut editor opens the same way, from its card. See [NEXUS Touchpad shortcuts](#nexus-touchpad-shortcuts).
 
 | Tab | What it covers |
 | --- | --- |
@@ -310,9 +313,24 @@ and against a 1000 axis that is a flat line. That makes the vertical scale
 data-dependent, so the window's range is printed beside it; below a 2% spread
 it reads "steady" and draws flat rather than amplifying noise into a mountain.
 
+## The connect screen
+
+Under the connect buttons, **More tools** holds the three ways in that need no
+trackball: the keymap editor, the NEXUS Touchpad's shortcuts and the polling
+test, as glass cards with an icon, a name and what each is for. They were
+links in a sentence before, small print under the buttons, and went unnoticed.
+One row of three; a phone stacks them as a list. The two that need USB serial
+only show where the browser has it.
+
+The page arrives in pieces, the 3D model last, so a loading screen covers it
+until the model's first frame is drawn and the fonts are in (`src/boot.js`).
+It lives in `index.html` with its own styles, so it shows before any script
+runs, and it lifts after 6 s whatever happens: a device without WebGL draws no
+frame and says so straight away.
+
 ## Polling rate
 
-`src/PollRate.jsx`, opened from "Test its polling rate" on the connect screen.
+`src/PollRate.jsx`, opened from its card on the connect screen.
 It needs no connection, so it is not behind one: the reports it counts are the
 pointer events the page already receives.
 
@@ -342,6 +360,47 @@ No pointer lock. It kept the cursor from pinning at the screen edge, where the
 OS stops sending moves, but it hid the cursor — so move in circles instead.
 There is no interval histogram either: at 0.1ms timestamp resolution, anything
 above about 4kHz would be mostly quantisation.
+
+## NEXUS Touchpad shortcuts
+
+`src/Touchpad.jsx`, opened from its card on the connect screen. The [NEXUS Touchpad](https://github.com/vaibhav8600-rgb/nexus-touchpad)
+has a shortcut pad: four pages of up to twelve buttons, each a label, an icon,
+a colour and either a key combo or an app or link it opens through Windows'
+Run box. This edits them over USB, with no reflashing.
+
+**Its own port and protocol.** The touchpad opens a USB serial port just for
+this (`1D50:615F`, filtered in the chooser), separate from ZMK's and from
+anything `device.js` speaks. It is a line protocol, each line answered `ok` or
+`ERR <why>`: `?` lists the pages, `I` sends the icons as 40x40 4-bit alpha
+bitmaps (so the editor draws exactly what the glass does, and new icons in the
+firmware show up here with no change), `B`, `P` and `K` lines upload, `S`
+checks and keeps, `D` resets to the firmware's own pages. The firmware side,
+and its tests, are `src/deck.c` and `src/deck_text.c` in the touchpad's repo.
+
+**Keys** come from the keymap editor's own picker (`KeycodeGrid`, exported
+from `Studio.jsx`), with Ctrl, Shift, Alt and Win as toggles over it, or
+recorded from a keypress through `usageFromEvent`. Windows never lets a page
+see Win+letter, so Win is ticked by hand and the letter recorded. The checks
+match the firmware's: 11-character printable labels, and app names in the
+characters the touchpad can type.
+
+**Icons of your own.** *Your icons*, under the page and the button, shows all
+eight slots with their actions in sight: **Add icon** in an empty slot, and
+for a filled one how many buttons use it, **Replace** and **Delete**. A button
+shows an icon by its slot, so replacing one changes it on every button that
+uses it. A button's own Icon list offers them too, with Upload for a new one
+straight onto that button. Any image the browser can read (PNG, SVG, JPEG…).
+The image is fitted into 34 px of the touchpad's 40, as its own icons are,
+and turned into the 16 levels of white the glass draws: a logo on a
+see-through background keeps its shape from its alpha, one on a solid
+background gives its dark parts, and Invert swaps either. A preview shows it
+on the button's colour, full size and as small as the glass shows it. It goes
+as forty `U <slot> <row> <hex>` lines and a `W <slot>`, and `X <slot>`
+deletes it (asking first, and saying how many buttons use it). The icons live
+on the touchpad, not in either repository: a brand's logo stays yours to use.
+
+The touchpad itself also changes a button: hold it, and pick one of its
+built-in shortcuts.
 
 ## The design system: glass over a wash, lit from the top-left
 

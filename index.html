@@ -9,8 +9,31 @@
     <meta name="theme-color" content="#1b1836" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#e9e6f6" media="(prefers-color-scheme: light)" />
     <title>Anastasia</title>
+    <style>
+      #boot {
+        position: fixed; inset: 0; z-index: 100; display: grid; place-content: center;
+        justify-items: center; gap: 0.9rem; background: radial-gradient(120% 90% at 30% 20%, #3b2a6e, #17142b 60%);
+        color: #c9c4e2; font: 500 0.9rem ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+        transition: opacity 320ms ease, visibility 0s linear 320ms;
+      }
+      #boot.is-done { opacity: 0; visibility: hidden; }
+      .boot__spinner {
+        width: 34px; height: 34px; border-radius: 50%;
+        border: 3px solid rgba(236, 233, 251, 0.16); border-top-color: #b9a4ff;
+        animation: boot-spin 800ms linear infinite;
+      }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot__spinner { animation-duration: 2.4s; } #boot { transition: none; } }
+    </style>
   </head>
   <body>
+    <!-- Up until the first frame of the trackball is drawn (src/boot.js): the
+         page otherwise arrives in pieces, the model last. Styled here, not in
+         styles.css, so it shows before any script has run. -->
+    <div id="boot" role="status" aria-live="polite">
+      <span class="boot__spinner" aria-hidden="true"></span>
+      <span class="boot__label">Loading Anastasia…</span>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

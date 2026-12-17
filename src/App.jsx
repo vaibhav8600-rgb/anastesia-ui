@@ -15,6 +15,7 @@ import { Keymap, ImportExport, Surface } from "./Board.jsx";
 import Heatmap from "./Heatmap.jsx";
 import RollMap from "./RollMap.jsx";
 import PollRate from "./PollRate.jsx";
+import Touchpad from "./Touchpad.jsx";
 import Status from "./Status.jsx";
 import Loading from "./Loading.jsx";
 import ThemeToggle, { useTheme } from "./Theme.jsx";
@@ -250,6 +251,9 @@ export default function App() {
    */
   const [studioOnly, setStudioOnly] = useState(false);
   const [pollOnly, setPollOnly] = useState(false);
+  // The NEXUS Touchpad's shortcut buttons: its own USB port and line protocol,
+  // nothing to do with the trackball's shell.
+  const [touchpadOnly, setTouchpadOnly] = useState(false);
 
   useEffect(() => { if (status === "demo") startDemo(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -296,6 +300,30 @@ export default function App() {
     );
   }
 
+  if (touchpadOnly) {
+    return (
+      <div className="app app--studio">
+        <header className="bar">
+          <span className="brand"><strong>Anastasia</strong></span>
+          <span className="chip">NEXUS Touchpad</span>
+          <div className="bar__spacer" />
+          <ThemeToggle theme={theme} onToggle={toggleTheme} />
+          <button className="btn btn--ghost" onClick={() => { setTouchpadOnly(false); setNote(null); }}>
+            Back
+          </button>
+        </header>
+        <main className="studio-only">
+          <div className="studio-only__col">
+            <Touchpad onNote={setNote} />
+          </div>
+        </main>
+        {note && (
+          <p className="toast" role="status" onClick={() => setNote(null)}>{note}</p>
+        )}
+      </div>
+    );
+  }
+
   if (!state) {
     return (
       <Welcome
@@ -305,6 +333,7 @@ export default function App() {
         onConnect={connect}
         onStudio={() => { setNote(null); setStudioOnly(true); }}
         onPoll={() => setPollOnly(true)}
+        onTouchpad={() => { setNote(null); setTouchpadOnly(true); }}
         onDemo={startDemo}
         onClearLog={() => setLog([])}
         theme={theme}
@@ -537,7 +566,7 @@ function KnobSection({ section, state, values, busy, onChange }) {
   );
 }
 
-function Welcome({ status, note, log, onConnect, onStudio, onPoll, onDemo, onClearLog, theme, onToggleTheme }) {
+function Welcome({ status, note, log, onConnect, onStudio, onPoll, onTouchpad, onDemo, onClearLog, theme, onToggleTheme }) {
   const none = !supported.usb && !supported.ble;
   return (
     <div className="welcome">
@@ -572,23 +601,24 @@ function Welcome({ status, note, log, onConnect, onStudio, onPoll, onDemo, onCle
             )}
           </div>
         )}
-        {/* A second way in, for a device this app has nothing else to say
-            about. The editor is firmware-generic; the rest of the app is not. */}
-        {supported.usb && (
-          <p className="welcome__aside">
-            Not a trackball?{" "}
-            <button className="linkish" onClick={onStudio}>
-              Open the keymap editor on its own
-            </button>{" "}
-            — it works with any ZMK device that has Studio enabled.
-          </p>
-        )}
-
-        <p className="welcome__aside">
-          Checking a mouse?{" "}
-          <button className="linkish" onClick={onPoll}>Test its polling rate</button>{" "}
-          — no connection needed.
-        </p>
+        {/* The other ways in, for a device this app has nothing else to say
+            about. Cards rather than links in a sentence: as prose under the
+            connect buttons they read as small print and went unnoticed. */}
+        <nav className="tools" aria-label="More tools">
+          <span className="tools__title">More tools</span>
+          <div className="tools__grid">
+            {supported.usb && (
+              <ToolCard icon="keys" title="Keymap editor" onClick={onStudio}
+                        text="Any ZMK board with Studio enabled" />
+            )}
+            {supported.usb && (
+              <ToolCard icon="pad" title="Touchpad shortcuts" onClick={onTouchpad}
+                        text="NEXUS Touchpad buttons, over USB" />
+            )}
+            <ToolCard icon="pulse" title="Polling rate" onClick={onPoll}
+                      text="Test any mouse, no connection" />
+          </div>
+        </nav>
 
         <div className="row row--wrap">
           <button className="btn btn--ghost" onClick={onDemo}>Try it without a device</button>
@@ -625,6 +655,29 @@ function Welcome({ status, note, log, onConnect, onStudio, onPoll, onDemo, onCle
         <p className="app-byline">Anastasia-UI · by Vaibhav Rajput</p>
       </div>
     </div>
+  );
+}
+
+const TOOL_ICONS = {
+  // A keycap grid.
+  keys: <><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" /></>,
+  // The touchpad's glass with a button lit.
+  pad: <><rect x="5" y="3" width="14" height="18" rx="2.5" /><rect x="8" y="7" width="3" height="3" rx=".8" /><rect x="13" y="7" width="3" height="3" rx=".8" /><rect x="8" y="12" width="3" height="3" rx=".8" /></>,
+  // A pulse.
+  pulse: <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />,
+};
+
+/** One of the landing page's other ways in. */
+function ToolCard({ icon, title, text, onClick }) {
+  return (
+    <button type="button" className="tool" onClick={onClick}>
+      <span className="tool__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+             strokeLinecap="round" strokeLinejoin="round">{TOOL_ICONS[icon]}</svg>
+      </span>
+      <span className="tool__title">{title}</span>
+      <span className="tool__text">{text}</span>
+    </button>
   );
 }
 

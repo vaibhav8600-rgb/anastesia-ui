@@ -1974,24 +1974,6 @@ textarea.search { height: auto; min-height: 0; padding-block: 0.5rem; }
 .studio-only .actions__gap { flex: 0 0 1.5rem; }
 
 /* A button that reads as a link, for an aside rather than an action. */
-.linkish {
-  padding: 0;
-  border: 0;
-  min-height: 0;
-  background: none;
-  color: var(--accent-text);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.linkish:hover { color: var(--text); }
-
-.welcome__aside {
-  margin: 0.75rem 0 0;
-  font-size: var(--fs-body);
-  color: var(--muted);
-}
 
 /* ---------- modal ----------
    For the one thing that stops everything else working. A corner card can be
@@ -3203,3 +3185,125 @@ button.rail__item:hover { background: var(--glass-bg-3); }
 .poll__line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
 .poll__dot { fill: var(--accent); }
 .poll__empty { fill: var(--muted); font-size: 15px; text-anchor: middle; }
+
+/* ---------- NEXUS Touchpad shortcuts (Touchpad.jsx) ---------- */
+
+.tp { display: grid; gap: 1rem; }
+.tp-bar { gap: 0.5rem; }
+.tp-layout { display: grid; grid-template-columns: minmax(16rem, 22rem) 1fr; gap: 1rem; align-items: start; }
+@media (max-width: 860px) { .tp-layout { grid-template-columns: 1fr; } }
+
+/* The page as the touchpad's glass shows it: black, rounded coloured keys. */
+.tp-pad { display: grid; gap: 0.75rem; padding: 1rem; border-radius: var(--radius); background: #000; }
+.tp-pad .ctl__hint { color: #a8a3bf; }
+.tp-pad__name {
+  background: transparent; border: 0; border-bottom: 1px solid transparent; color: #fff;
+  font: inherit; font-size: 1.15rem; font-weight: 650; padding: 0.15rem 0; width: 100%;
+}
+.tp-pad__name:focus { outline: none; border-bottom-color: var(--accent); }
+.tp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+.tp-key {
+  aspect-ratio: 1; border: 0; border-radius: 22%; color: #fff; cursor: pointer; font: inherit;
+  font-size: 0.72rem; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.2rem; padding: 0.25rem; outline: 3px solid transparent; outline-offset: 2px;
+}
+.tp-key span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-key.is-active { outline-color: var(--accent); }
+.tp-key:focus-visible { outline-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.tp-key--add { background: transparent; border: 2px dashed #3a3650; color: #a8a3bf; font-size: 1.8rem; }
+
+.tp-edit { gap: 1rem; }
+.tp-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr)); gap: 0.35rem; max-height: 11rem; overflow: hidden auto; }
+.tp-icon {
+  display: grid; place-items: center; aspect-ratio: 1; border: 0; border-radius: var(--radius-sm);
+  background: #2a2640; cursor: pointer; padding: 0; min-width: 0;
+}
+.tp-icon.is-active { background: var(--accent); }
+.tp-swatch {
+  width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  outline: 2px solid transparent; outline-offset: 2px;
+}
+.tp-swatch.is-active { outline-color: var(--text); }
+.tp-swatch--any { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.tp-swatch--any::-webkit-color-swatch-wrapper { padding: 0; opacity: 0; }
+.tp-intro { gap: 0.75rem; max-width: 40rem; }
+
+/* ---------- the landing page's other tools ---------- */
+
+/* Glass cards like the connect buttons' surface, so they read as part of the
+   page rather than as the small print under it. */
+.tools { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+.tools__title {
+  font-size: var(--fs-micro); font-weight: var(--fw-micro); letter-spacing: var(--ls-micro);
+  text-transform: uppercase; color: var(--muted-dim);
+}
+/* One row of three: two and one left the third looking like an afterthought.
+   A phone gets a list instead, icon beside the words. */
+.tools__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.tool {
+  display: grid; align-content: start; justify-items: start; gap: 0.2rem;
+  text-align: left; padding: 0.75rem 0.8rem 0.8rem;
+  font: inherit; color: var(--text); cursor: pointer;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  background:
+    linear-gradient(var(--glass-bg-2), var(--glass-bg-2)) padding-box,
+    var(--glass-border-2) border-box;
+  box-shadow: var(--glass-shadow-2), var(--glass-highlight-2);
+  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+.tool:hover {
+  transform: translateY(-2px);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 12%, var(--glass-bg-2)), color-mix(in srgb, var(--accent) 12%, var(--glass-bg-2))) padding-box,
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 70%, transparent), var(--line)) border-box;
+}
+.tool:active { transform: translateY(0); }
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool__icon {
+  display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-bottom: 0.35rem;
+  border-radius: 0.65rem; color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.tool__icon svg { width: 1.25rem; height: 1.25rem; }
+.tool__title { font-size: var(--fs-label); font-weight: 650; line-height: 1.25; }
+.tool__text { font-size: var(--fs-body); color: var(--muted); line-height: 1.3; }
+@media (max-width: 520px) {
+  .tools__grid { grid-template-columns: 1fr; }
+  .tool { grid-template-columns: auto 1fr; column-gap: 0.7rem; align-items: center; }
+  .tool__icon { grid-row: span 2; margin-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .tool, .tool:hover { transition: none; transform: none; } }
+.tp-edit__head { gap: 0.4rem; }
+.tp-edit__head .surface__title { margin-right: 0.25rem; }
+
+/* Your own icons, under the built-in ones. */
+.tp-icons__mine { margin-top: 0.5rem; }
+.tp-icon--add {
+  grid-template-rows: auto auto; gap: 0; color: var(--muted); font-size: 1.1rem; line-height: 1;
+  background: transparent; border: 1.5px dashed var(--line);
+}
+.tp-icon--add:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.tp-icon__cap { font-size: 0.6rem; }
+.tp-upload { display: grid; gap: 0.75rem; margin-top: 0.5rem; padding: 0.75rem; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.tp-upload__preview { align-items: center; gap: 0.75rem; }
+.tp-upload__preview .ctl { flex: 1 1 14rem; }
+.tp-upload__key { display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 22%; }
+.tp-upload__key--small { width: 3.25rem; height: 3.25rem; }
+.tp-upload__bad { color: var(--danger-text); }
+
+/* The manager: all eight slots, filled or not, with their actions in sight. */
+.tp-mine { gap: 0.75rem; }
+.tp-mine__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; }
+.tp-mine__slot {
+  display: grid; justify-items: center; gap: 0.45rem; padding: 0.75rem 0.5rem;
+  border-radius: var(--radius-sm); border: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--text) 4%, transparent); font: inherit; color: var(--text);
+}
+.tp-mine__slot.is-active { border-color: var(--accent); }
+.tp-mine__art { display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 22%; background: #58585c; }
+.tp-mine__meta { font-size: var(--fs-body); color: var(--muted); }
+.tp-mine__del { color: var(--danger-text); }
+.tp-mine__slot--empty { cursor: pointer; border-style: dashed; color: var(--muted); align-content: center; min-height: 9rem; }
+.tp-mine__slot--empty:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.tp-mine__plus { font-size: 1.6rem; line-height: 1; }
+.tp-upload__title { margin: 0; font-size: var(--fs-label); font-weight: 650; }
