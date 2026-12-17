@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KeycodeGrid } from "./Studio.jsx";
 import { usageFromEvent, usageName } from "./keycodes.js";
+import Loading from "./Loading.jsx";
 
 /*
  * The NEXUS Touchpad's shortcut pad: its pages of up to 12 buttons, read,
@@ -71,6 +72,7 @@ function keyLabel(key) {
 /** The line protocol over any link: lines in, "ok"/"ERR" answers, "."-ended lists. */
 class LineLink {
   constructor() {
+    this.queue = Promise.resolve(); // one command at a time: answers can't interleave
     this.lines = [];
     this.wake = null;
     this.closed = false;
@@ -105,19 +107,33 @@ class LineLink {
     return this.lines.shift();
   }
 
-  /** A command answered by one line: "ok", or an error naming the line. */
-  async ask(text) {
-    await this.send(text);
-    const a = await this.line();
-    if (a !== "ok") throw new Error(`${a.replace(/^ERR /, "")} (${text.split("\t")[0]})`);
+  /** fn, after whatever the link is already doing. */
+  run(fn) {
+    const p = this.queue.then(fn);
+    this.queue = p.catch(() => {});
+    return p;
   }
 
-  /** A command answered by lines up to ".". */
-  async list(text) {
-    await this.send(text);
-    const out = [];
-    for (let l; (l = await this.line()) !== ".";) out.push(l);
-    return out;
+  /** A command answered by one line: "ok", or an error naming the line. */
+  ask(text) {
+    return this.run(async () => {
+      await this.send(text);
+      const a = await this.line();
+      if (a !== "ok") throw new Error(`${a.replace(/^ERR /, "")} (${text.split("\t")[0]})`);
+    });
+  }
+
+  /** A command answered by lines up to "."; each, as it comes, to onLine. */
+  list(text, onLine) {
+    return this.run(async () => {
+      await this.send(text);
+      const out = [];
+      for (let l; (l = await this.line()) !== ".";) {
+        out.push(l);
+        onLine?.(l, out);
+      }
+      return out;
+    });
   }
 }
 
@@ -423,6 +439,7 @@ export default function Touchpad({ onNote }) {
   const [icons, setIcons] = useState({});
   const [head, setHead] = useState({ builtIn: 0, userBase: 192, userSlots: 0 });
   const [uploading, setUploading] = useState(false); // the button panel's: a new icon for it
+  const [iconsComing, setIconsComing] = useState(null); // over Bluetooth: { got, of }
   const [managing, setManaging] = useState(null);     // the manager's: the slot's icon number
   const [cur, setCur] = useState(0);
   const [sel, setSel] = useState(-1);
@@ -450,12 +467,43 @@ export default function Touchpad({ onNote }) {
   };
   const loadIcons = async (l = link.current, builtIn = head.builtIn) => setIcons(await fetchIcons(l, builtIn));
 
+  /**
+   * Over Bluetooth without kept icons: the built-in ones take about a minute,
+   * so they stream in after the pages, drawn as they come. Commands queue
+   * behind them (LineLink.run), so a save meanwhile just waits its turn.
+   */
+  const streamIcons = async (l, builtIn) => {
+    let n = 0;
+    setIconsComing({ got: 0, of: builtIn });
+    try {
+      const lines = await l.list("I", (line, all) => {
+        if (line[0] !== "I") return;
+        n++;
+        if (n % 4 === 0) { setIcons(parseIcons(all)); setIconsComing({ got: Math.min(n, builtIn), of: builtIn }); }
+      });
+      setIcons(parseIcons(lines));
+      try {
+        localStorage.setItem(ICON_CACHE + builtIn,
+          lines.filter((x) => x[0] === "I" && +x.split(" ")[1] < builtIn).join("\n"));
+      } catch { /* fetched again next time */ }
+    } catch (e) {
+      if (link.current === l) onNote(`Icons didn't all arrive: ${e.message}`);
+    }
+    setIconsComing(null);
+  };
+
   const load = async (l = link.current, withIcons = false) => {
     const lines = await l.list("?");
     const next = parsePages(lines);
     const h = parseHeader(lines[0]);
     setHead(h);
-    if (withIcons || !Object.keys(icons).length) await loadIcons(l, h.builtIn);
+    if (withIcons || !Object.keys(icons).length) {
+      if (l.slow && !localStorage.getItem(ICON_CACHE + h.builtIn)) {
+        streamIcons(l, h.builtIn); // not awaited: the pages show now
+      } else {
+        await loadIcons(l, h.builtIn);
+      }
+    }
     setPages(next);
     setCur((c) => Math.min(c, next.length - 1));
     setSel(-1);
@@ -612,6 +660,15 @@ export default function Touchpad({ onNote }) {
     return <CodeEntry onUnlock={unlock} onCancel={disconnect} />;
   }
 
+  if (state === "busy" && link.current && !pages.length) {
+    return (
+      <section className="surface tp-intro">
+        <h3 className="surface__title">NEXUS Touchpad shortcuts</h3>
+        <Loading label={link.current.slow ? "Reading the touchpad over Bluetooth…" : "Reading the touchpad…"} />
+      </section>
+    );
+  }
+
   if (state !== "ready" && !pages.length) {
     return (
       <section className="surface tp-intro">
@@ -663,6 +720,9 @@ export default function Touchpad({ onNote }) {
           ))}
         </div>
         <div className="bar__spacer" />
+        {iconsComing && (
+          <span className="ctl__hint">Loading icons {iconsComing.got} of {iconsComing.of}…</span>
+        )}
         <span className="ctl__hint">{dirty ? "Unsaved changes" : "Saved on the touchpad"}</span>
         <button className="btn btn--primary" onClick={save} disabled={busy || !dirty}>
           {state === "busy" ? "Working…" : "Save to touchpad"}
