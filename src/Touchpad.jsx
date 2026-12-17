@@ -552,7 +552,9 @@ export default function Touchpad({ onNote }) {
         // Back to connecting: the pages shown were the touchpad's, and it's gone.
         const early = l.slow && !l.unlocked;
         link.current = null; setState("idle"); setPages([]); setSel(-1); setDirty(false);
-        onNote(early ? `The touchpad dropped the connection. ${OLD_PAIRING}` : "The touchpad was disconnected");
+        onNote(l.wrongCodes
+          ? "Wrong code three times, so the touchpad closed the window: open Edit from PC on it again for a new code."
+          : early ? `The touchpad dropped the connection. ${OLD_PAIRING}` : "The touchpad was disconnected");
       });
       if (l.slow) {
         setState("locked"); // the code on the touchpad's screen, first
@@ -582,6 +584,8 @@ export default function Touchpad({ onNote }) {
       await load(link.current);
       setState("ready");
     } catch (e) {
+      // Three wrong and the touchpad closes: the link's end says so, not the pairing advice.
+      if (/closed/.test(e.message) && link.current) link.current.wrongCodes = true;
       onNote(e.message.replace(/ \(A.*\)$/, ""));
       setState(link.current ? "locked" : "idle");
     }
