@@ -38,6 +38,11 @@ const BLE_TX = "6e584e02-1c6f-4a8b-9a3e-4e4558555300";
 // The built-in icons, kept from a visit over USB: over Bluetooth they would
 // take a minute (74 KB), so only your own are fetched there ("Iu").
 const ICON_CACHE = "nexus-touchpad-icons-";
+// Windows connects by itself to a device it once paired with, and can't
+// encrypt with a key the touchpad (now on the dongle) no longer has: the link
+// drops within seconds and Chrome can't hold it.
+const OLD_PAIRING = "If Windows lists NEXUS Touchpad under Bluetooth & devices (from using it on its " +
+  "own before), remove it there, then open Edit from PC on the touchpad again.";
 const LABEL_MAX = 11;
 const RUN_MAX = 47;
 const RUN_OK = /^[a-zA-Z0-9 .\-_/?:\\=&]*$/;   // what the touchpad can type
@@ -468,8 +473,9 @@ export default function Touchpad({ onNote }) {
       link.current = l;
       l.done.then(() => {
         // Back to connecting: the pages shown were the touchpad's, and it's gone.
+        const early = l.slow && !l.unlocked;
         link.current = null; setState("idle"); setPages([]); setSel(-1); setDirty(false);
-        onNote("The touchpad was disconnected");
+        onNote(early ? `The touchpad dropped the connection. ${OLD_PAIRING}` : "The touchpad was disconnected");
       });
       if (l.slow) {
         setState("locked"); // the code on the touchpad's screen, first
@@ -481,7 +487,9 @@ export default function Touchpad({ onNote }) {
       await link.current?.close();
       link.current = null;
       setState("idle");
-      if (e.name !== "NotFoundError") onNote(e.message);
+      if (e.name !== "NotFoundError") {
+        onNote(how === "ble" ? `Couldn't connect over Bluetooth (${e.message}). ${OLD_PAIRING}` : e.message);
+      }
     }
   };
 
@@ -492,6 +500,7 @@ export default function Touchpad({ onNote }) {
     setState("busy");
     try {
       await link.current.ask(`A ${code}`);
+      link.current.unlocked = true;
       await load(link.current);
       setState("ready");
     } catch (e) {
