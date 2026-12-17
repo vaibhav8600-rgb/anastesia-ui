@@ -147,7 +147,9 @@ class BleLink extends LineLink {
 
   async open() {
     this.done = new Promise((r) => {
-      this.device.addEventListener("gattserverdisconnected", () => { this.gone(); r(); }, { once: true });
+      this.device.addEventListener("gattserverdisconnected", () => {
+        clearInterval(this.alive); this.gone(); r();
+      }, { once: true });
     });
     const server = await this.device.gatt.connect();
     const svc = await server.getPrimaryService(BLE_SVC);
@@ -155,6 +157,17 @@ class BleLink extends LineLink {
     const tx = await svc.getCharacteristic(BLE_TX);
     tx.addEventListener("characteristicvaluechanged", (e) => this.take(new Uint8Array(e.target.value.buffer)));
     await tx.startNotifications();
+  }
+
+  /**
+   * Once unlocked: the touchpad drops a computer that says nothing for two
+   * minutes, and editing says nothing until Save. A blank line (which it
+   * doesn't answer) every 30 s, through the queue so never inside a command,
+   * keeps it until Disconnect, Stop on the glass, or the tab closing.
+   */
+  keepAlive() {
+    clearInterval(this.alive);
+    this.alive = setInterval(() => { if (!this.closed) this.run(() => this.send("")).catch(() => {}); }, 30000);
   }
 
   async send(text) {
@@ -549,6 +562,7 @@ export default function Touchpad({ onNote }) {
     try {
       await link.current.ask(`A ${code}`);
       link.current.unlocked = true;
+      link.current.keepAlive();
       await load(link.current);
       setState("ready");
     } catch (e) {
