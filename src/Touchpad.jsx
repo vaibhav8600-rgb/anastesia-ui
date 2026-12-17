@@ -45,7 +45,13 @@ const ICON_CACHE = "nexus-touchpad-icons-";
 const OLD_PAIRING = "If Windows lists NEXUS Touchpad under Bluetooth & devices (from using it on its " +
   "own before), remove it there, then open Edit from PC on the touchpad again.";
 const LABEL_MAX = 11;
-const RUN_MAX = 47;
+const RUN_MAX = 44; // protocol 2: the name's last bytes hold the icon size and title colour
+// Icon sizes as the touchpad numbers them (Normal 0, so older buttons are
+// Normal), shown Small, Normal, Large, and the px each draws at.
+const SIZES = [{ v: 1, name: "Small", px: 32 }, { v: 0, name: "Normal", px: 40 }, { v: 2, name: "Large", px: 52 }];
+const sizePx = (v) => (SIZES.find((z) => z.v === v) ?? SIZES[1]).px;
+// Title colours: 0 is white (the default); black is a near-black, as 0 is taken.
+const TITLE_BLACK = 0x0841;
 const RUN_OK = /^[a-zA-Z0-9 .\-_/?:\\=&]*$/;   // what the touchpad can type
 const LABEL_OK = /^[\x20-\x7e]*$/;             // what its font has
 const MODS = [["Ctrl", 1], ["Shift", 2], ["Alt", 4], ["Win", 8]];
@@ -216,21 +222,31 @@ class Link extends LineLink {
   }
 }
 
-/** The header's numbers: where your icons start and how many slots there are. */
+/** The header's numbers: the protocol, where your icons start and how many slots there are. */
 function parseHeader(line) {
-  const n = (line ?? "").split(" ").slice(2).map(Number);
-  return { builtIn: n[2] ?? 0, userBase: n[3] ?? 192, userSlots: n[4] ?? 0 };
+  const n = (line ?? "").split(" ").slice(1).map(Number);
+  return { version: n[0] ?? 1, builtIn: n[3] ?? 0, userBase: n[4] ?? 192, userSlots: n[5] ?? 0 };
 }
 
+/** The pages. Protocol 2's key lines carry an icon size and a title colour; 1's don't. */
 function parsePages(lines) {
-  if (!/^NEXUS-DECK 1 /.test(lines[0] ?? "")) throw new Error("That port isn't a NEXUS Touchpad's shortcut editor");
+  const v = (lines[0] ?? "").match(/^NEXUS-DECK (\d+) /)?.[1];
+  if (v !== "1" && v !== "2") throw new Error("That port isn't a NEXUS Touchpad's shortcut editor");
   const pages = [];
+  const k2 = /^K (\d+) (\d+) (\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+) ([^\t]*)\t?(.*)$/;
+  const k1 = /^K (\d+) (\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([^\t]*)\t?(.*)$/;
   for (const l of lines.slice(1)) {
     let m;
     if ((m = l.match(/^P (\d+) (\d+) (.*)$/))) pages[+m[1]] = { name: m[3], keys: [] };
-    else if ((m = l.match(/^K (\d+) (\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([^\t]*)\t?(.*)$/))) {
+    else if (v === "2" && (m = l.match(k2))) {
       pages[+m[1]].keys[+m[2]] = {
-        label: m[6], icon: +m[3], color: parseInt(m[4], 16), key: parseInt(m[5], 16) >>> 0, run: m[7],
+        label: m[8], icon: +m[3], size: +m[4], color: parseInt(m[5], 16), title: parseInt(m[6], 16),
+        key: parseInt(m[7], 16) >>> 0, run: m[9],
+      };
+    } else if (v === "1" && (m = l.match(k1))) {
+      pages[+m[1]].keys[+m[2]] = {
+        label: m[6], icon: +m[3], size: 0, color: parseInt(m[4], 16), title: 0,
+        key: parseInt(m[5], 16) >>> 0, run: m[7],
       };
     }
   }
@@ -592,7 +608,10 @@ export default function Touchpad({ onNote }) {
         await l.ask(`P ${p} ${pg.keys.length} ${pg.name}`);
         for (const [i, k] of pg.keys.entries()) {
           const key = (k.run ? 0 : k.key).toString(16).padStart(8, "0");
-          await l.ask(`K ${p} ${i} ${k.icon} ${k.color.toString(16).padStart(4, "0")} ${key} ${k.label}\t${k.run}`);
+          const hex4 = (n) => (n ?? 0).toString(16).padStart(4, "0");
+          await l.ask(head.version >= 2
+            ? `K ${p} ${i} ${k.icon} ${k.size ?? 0} ${hex4(k.color)} ${hex4(k.title)} ${key} ${k.label}\t${k.run}`
+            : `K ${p} ${i} ${k.icon} ${hex4(k.color)} ${key} ${k.label}\t${k.run}`);
         }
       }
       await l.ask("S");
@@ -756,14 +775,14 @@ export default function Touchpad({ onNote }) {
                       style={{ background: css565(key.color) }}
                       title={key.run ? `Opens ${key.run}` : keyLabel(key.key)}
                       onClick={() => { setSel(i); setUploading(false); }}>
-                <Icon bits={icons[key.icon]} />
-                <span>{key.label}</span>
+                <Icon bits={icons[key.icon]} size={sizePx(key.size)} />
+                <span style={key.title ? { color: css565(key.title) } : undefined}>{key.label}</span>
               </button>
             ))}
             {pg.keys.length < 12 && (
               <button type="button" className="tp-key tp-key--add" title="Add a button"
                       onClick={() => {
-                        edit((p) => p.keys.push({ label: "New", icon: 0, color: to565(COLOURS[0]), key: 0x00070004, run: "" }));
+                        edit((p) => p.keys.push({ label: "New", icon: 0, size: 0, color: to565(COLOURS[0]), title: 0, key: 0x00070004, run: "" }));
                         setSel(pg.keys.length);
                       }}>
                 +
@@ -814,6 +833,16 @@ export default function Touchpad({ onNote }) {
 
               <div className="ctl">
                 <span className="ctl__label">Icon</span>
+                {head.version >= 2 && (
+                  <div className="row row--wrap" role="group" aria-label="Icon size">
+                    {SIZES.map((z) => (
+                      <button key={z.v} className={"pill" + ((k.size ?? 0) === z.v ? " is-active" : "")}
+                              onClick={() => editKey((key) => { key.size = z.v; })}>
+                        {z.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="tp-icons">
                   {Array.from({ length: head.builtIn }, (_, i) => (
                     <button key={i} type="button" className={"tp-icon" + (i === k.icon ? " is-active" : "")}
@@ -854,7 +883,7 @@ export default function Touchpad({ onNote }) {
               </div>
 
               <div className="ctl">
-                <span className="ctl__label">Colour</span>
+                <span className="ctl__label">Button colour</span>
                 <div className="row row--wrap">
                   {COLOURS.map((c) => {
                     const v = to565(c);
@@ -871,6 +900,27 @@ export default function Touchpad({ onNote }) {
                          }} />
                 </div>
               </div>
+
+              {head.version >= 2 && (
+                <div className="ctl">
+                  <span className="ctl__label">Title colour</span>
+                  <div className="row row--wrap">
+                    {[0, TITLE_BLACK, ...COLOURS.map(to565)].map((v) => (
+                      <button key={v} type="button"
+                              className={"tp-swatch" + (v === (k.title ?? 0) ? " is-active" : "") +
+                                (v === 0 || v === TITLE_BLACK ? " tp-swatch--edge" : "")}
+                              style={{ background: v ? css565(v) : "#fff" }}
+                              aria-label={v === 0 ? "White" : v === TITLE_BLACK ? "Black" : css565(v)}
+                              onClick={() => editKey((key) => { key.title = v; })} />
+                    ))}
+                    <input type="color" className="tp-swatch tp-swatch--any" title="Any colour"
+                           onChange={(e) => {
+                             const h = e.target.value;
+                             editKey((key) => { key.title = to565([1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16))) || TITLE_BLACK; });
+                           }} />
+                  </div>
+                </div>
+              )}
 
               <div className="ctl">
                 <span className="ctl__label">Does</span>

@@ -3308,3 +3308,4 @@ button.rail__item:hover { background: var(--glass-bg-3); }
 .tp-mine__plus { font-size: 1.6rem; line-height: 1; }
 .tp-upload__title { margin: 0; font-size: var(--fs-label); font-weight: 650; }
 .tp-code { width: 9rem; font-size: 1.3rem; letter-spacing: 0.3em; text-align: center; }
+.tp-swatch--edge { box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.8); }
