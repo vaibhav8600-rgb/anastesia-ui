@@ -377,6 +377,14 @@ firmware show up here with no change), `B`, `P` and `K` lines upload, `S`
 checks and keeps, `D` resets to the firmware's own pages. The firmware side,
 and its tests, are `src/deck.c` and `src/deck_text.c` in the touchpad's repo.
 
+**Over Bluetooth** (a touchpad on the NEXUS dongle): on the touchpad,
+Settings > Edit from PC opens a two-minute window and shows a code; Connect
+over Bluetooth (Web Bluetooth, filtered to the editor's service) asks for it
+and sends `A <code>` before anything else. The same lines go as 20-byte
+writes and come back as notifications. The built-in icons (74 KB) are kept
+in localStorage from a visit over USB, so over Bluetooth only `Iu`, your own,
+is fetched. The touchpad never pairs with the computer: the code is the lock.
+
 **Keys** come from the keymap editor's own picker (`KeycodeGrid`, exported
 from `Studio.jsx`), with Ctrl, Shift, Alt and Win as toggles over it, or
 recorded from a keypress through `usageFromEvent`. Windows never lets a page
@@ -384,12 +392,17 @@ see Win+letter, so Win is ticked by hand and the letter recorded. The checks
 match the firmware's: 11-character printable labels, and app names in the
 characters the touchpad can type.
 
-**Icons of your own.** *Your icons*, under the page and the button, shows all
-eight slots with their actions in sight: **Add icon** in an empty slot, and
+**Icons of your own.** *Your icons*, under the page and the button, shows
+yours (up to 24, in the touchpad's own flash, which reflashing leaves) and an
+**Add icon** tile, with the actions in sight: for each,
 for a filled one how many buttons use it, **Replace** and **Delete**. A button
 shows an icon by its slot, so replacing one changes it on every button that
 uses it. A button's own Icon list offers them too, with Upload for a new one
 straight onto that button. Any image the browser can read (PNG, SVG, JPEG…).
+**Keep colours** (on by itself for a coloured image) sends its colours too, so
+a logo stays in its own colours on the glass; off, it is white like the
+built-in icons. Colours go as 80 `C <slot> <row> <half> <hex>` lines of RGB565
+after the 40 shape rows.
 The image is fitted into 34 px of the touchpad's 40, as its own icons are,
 and turned into the 16 levels of white the glass draws: a logo on a
 see-through background keeps its shape from its alpha, one on a solid
