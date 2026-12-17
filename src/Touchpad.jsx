@@ -30,6 +30,14 @@ import { usageFromEvent, usageName } from "./keycodes.js";
  */
 
 const PORT = { usbVendorId: 0x1d50, usbProductId: 0x615f };
+// Over Bluetooth (src/editor_ble.c), as the NEXUS dongle's touchpad, once
+// Settings > Edit from PC opens its window: lines in on RX, answers on TX.
+const BLE_SVC = "6e584e00-1c6f-4a8b-9a3e-4e4558555300";
+const BLE_RX = "6e584e01-1c6f-4a8b-9a3e-4e4558555300";
+const BLE_TX = "6e584e02-1c6f-4a8b-9a3e-4e4558555300";
+// The built-in icons, kept from a visit over USB: over Bluetooth they would
+// take a minute (74 KB), so only your own are fetched there ("Iu").
+const ICON_CACHE = "nexus-touchpad-icons-";
 const LABEL_MAX = 11;
 const RUN_MAX = 47;
 const RUN_OK = /^[a-zA-Z0-9 .\-_/?:\\=&]*$/;   // what the touchpad can type
@@ -55,44 +63,32 @@ function keyLabel(key) {
 
 // --- the port -----------------------------------------------------------------
 
-/** One serial port, a line at a time. */
-class Link {
-  constructor(port) {
-    this.port = port;
+/** The line protocol over any link: lines in, "ok"/"ERR" answers, "."-ended lists. */
+class LineLink {
+  constructor() {
     this.lines = [];
     this.wake = null;
     this.closed = false;
+    this.buf = "";
+    this.dec = new TextDecoder();
   }
 
-  async open() {
-    await this.port.open({ baudRate: 115200 });
-    await this.port.setSignals?.({ dataTerminalReady: true });
-    this.reader = this.port.readable.getReader();
-    this.writer = this.port.writable.getWriter();
-    this.done = this.pump();
+  take(bytes) {
+    this.buf += this.dec.decode(bytes, { stream: true });
+    let i;
+    while ((i = this.buf.indexOf("\n")) >= 0) {
+      this.lines.push(this.buf.slice(0, i).replace(/\r$/, ""));
+      this.buf = this.buf.slice(i + 1);
+    }
+    this.wake?.();
   }
 
-  async pump() {
-    const dec = new TextDecoder();
-    let buf = "";
-    try {
-      for (;;) {
-        const { value, done } = await this.reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf("\n")) >= 0) {
-          this.lines.push(buf.slice(0, i).replace(/\r$/, ""));
-          buf = buf.slice(i + 1);
-        }
-        this.wake?.();
-      }
-    } catch { /* unplugged */ }
+  gone() {
     this.closed = true;
     this.wake?.();
   }
 
-  async line(ms = 4000) {
+  async line(ms = this.slow ? 15000 : 4000) {
     const end = Date.now() + ms;
     while (!this.lines.length) {
       if (this.closed) throw new Error("The touchpad went away");
@@ -103,8 +99,6 @@ class Link {
     }
     return this.lines.shift();
   }
-
-  send(text) { return this.writer.write(new TextEncoder().encode(text + "\n")); }
 
   /** A command answered by one line: "ok", or an error naming the line. */
   async ask(text) {
@@ -120,6 +114,66 @@ class Link {
     for (let l; (l = await this.line()) !== ".";) out.push(l);
     return out;
   }
+}
+
+/** Over Bluetooth: writes of 20 bytes (any link takes them), answers as notifications. */
+class BleLink extends LineLink {
+  constructor(device) {
+    super();
+    this.device = device;
+    this.slow = true;
+  }
+
+  async open() {
+    this.done = new Promise((r) => {
+      this.device.addEventListener("gattserverdisconnected", () => { this.gone(); r(); }, { once: true });
+    });
+    const server = await this.device.gatt.connect();
+    const svc = await server.getPrimaryService(BLE_SVC);
+    this.rx = await svc.getCharacteristic(BLE_RX);
+    const tx = await svc.getCharacteristic(BLE_TX);
+    tx.addEventListener("characteristicvaluechanged", (e) => this.take(new Uint8Array(e.target.value.buffer)));
+    await tx.startNotifications();
+  }
+
+  async send(text) {
+    const data = new TextEncoder().encode(text + "\n");
+    for (let i = 0; i < data.length; i += 20) await this.rx.writeValueWithoutResponse(data.slice(i, i + 20));
+  }
+
+  async close() {
+    try { this.device.gatt.disconnect(); } catch { /* gone */ }
+    await this.done;
+  }
+}
+
+/** One serial port, a line at a time. */
+class Link extends LineLink {
+  constructor(port) {
+    super();
+    this.port = port;
+  }
+
+  async open() {
+    await this.port.open({ baudRate: 115200 });
+    await this.port.setSignals?.({ dataTerminalReady: true });
+    this.reader = this.port.readable.getReader();
+    this.writer = this.port.writable.getWriter();
+    this.done = this.pump();
+  }
+
+  async pump() {
+    try {
+      for (;;) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        this.take(value);
+      }
+    } catch { /* unplugged */ }
+    this.gone();
+  }
+
+  send(text) { return this.writer.write(new TextEncoder().encode(text + "\n")); }
 
   async close() {
     try { await this.reader.cancel(); } catch { /* gone */ }
@@ -333,6 +387,28 @@ function IconUpload({ title, color, busy, onSend, onCancel }) {
   );
 }
 
+/** Over Bluetooth: the 6 digits the touchpad's screen shows. */
+function CodeEntry({ onUnlock, onCancel }) {
+  const [code, setCode] = useState("");
+  const ok = /^\d{6}$/.test(code);
+  return (
+    <section className="surface tp-intro">
+      <h3 className="surface__title">Enter the code on the touchpad</h3>
+      <p className="ctl__hint">
+        The touchpad shows six digits under Edit from PC. Three wrong tries close it; open it again
+        on the touchpad for a new code.
+      </p>
+      <form className="row row--wrap" onSubmit={(e) => { e.preventDefault(); if (ok) onUnlock(code); }}>
+        <input className="search tp-code" inputMode="numeric" autoComplete="one-time-code" autoFocus
+               maxLength={7} placeholder="000 000" aria-label="Code"
+               value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+        <button className="btn btn--primary" disabled={!ok}>Unlock</button>
+        <button type="button" className="btn btn--ghost" onClick={onCancel}>Cancel</button>
+      </form>
+    </section>
+  );
+}
+
 // --- the view ---------------------------------------------------------------------
 
 export default function Touchpad({ onNote }) {
@@ -356,28 +432,50 @@ export default function Touchpad({ onNote }) {
     return () => window.removeEventListener("beforeunload", stop);
   }, [dirty]);
 
-  const loadIcons = async (l = link.current) => setIcons(parseIcons(await l.list("I")));
+  /** The icons: all of them over USB (and keep the built-in ones); over
+   * Bluetooth, the kept built-in ones and only your own from the touchpad. */
+  const fetchIcons = async (l, builtIn) => {
+    const key = ICON_CACHE + builtIn, kept = localStorage.getItem(key);
+    if (l.slow && kept) return parseIcons([...kept.split("\n"), ...(await l.list("Iu"))]);
+    const lines = await l.list("I");
+    try {
+      localStorage.setItem(key, lines.filter((x) => x[0] === "I" && +x.split(" ")[1] < builtIn).join("\n"));
+    } catch { /* storage full or blocked: fetched again next time */ }
+    return parseIcons(lines);
+  };
+  const loadIcons = async (l = link.current, builtIn = head.builtIn) => setIcons(await fetchIcons(l, builtIn));
 
   const load = async (l = link.current, withIcons = false) => {
     const lines = await l.list("?");
     const next = parsePages(lines);
-    setHead(parseHeader(lines[0]));
-    if (withIcons || !Object.keys(icons).length) await loadIcons(l);
+    const h = parseHeader(lines[0]);
+    setHead(h);
+    if (withIcons || !Object.keys(icons).length) await loadIcons(l, h.builtIn);
     setPages(next);
     setCur((c) => Math.min(c, next.length - 1));
     setSel(-1);
     setDirty(false);
   };
 
-  const connect = async () => {
+  const connect = async (how = "usb") => {
     setState("busy");
     onNote(null);
     try {
-      const l = new Link(await navigator.serial.requestPort({ filters: [PORT] }));
+      const l = how === "ble"
+        ? new BleLink(await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_SVC] }] }))
+        : new Link(await navigator.serial.requestPort({ filters: [PORT] }));
       await l.open();
       link.current = l;
+      l.done.then(() => {
+        // Back to connecting: the pages shown were the touchpad's, and it's gone.
+        link.current = null; setState("idle"); setPages([]); setSel(-1); setDirty(false);
+        onNote("The touchpad was disconnected");
+      });
+      if (l.slow) {
+        setState("locked"); // the code on the touchpad's screen, first
+        return;
+      }
       await load(l);
-      l.done.then(() => { link.current = null; setState("idle"); onNote("The touchpad was disconnected"); });
       setState("ready");
     } catch (e) {
       await link.current?.close();
@@ -388,6 +486,19 @@ export default function Touchpad({ onNote }) {
   };
 
   const disconnect = () => link.current?.close();
+
+  /** Over Bluetooth: the code the touchpad shows unlocks it. */
+  const unlock = async (code) => {
+    setState("busy");
+    try {
+      await link.current.ask(`A ${code}`);
+      await load(link.current);
+      setState("ready");
+    } catch (e) {
+      onNote(e.message.replace(/ \(A.*\)$/, ""));
+      setState(link.current ? "locked" : "idle");
+    }
+  };
 
   const edit = (fn) => {
     setPages((ps) => {
@@ -488,23 +599,38 @@ export default function Touchpad({ onNote }) {
     setState(link.current ? "ready" : "idle");
   };
 
+  if (state === "locked") {
+    return <CodeEntry onUnlock={unlock} onCancel={disconnect} />;
+  }
+
   if (state !== "ready" && !pages.length) {
     return (
       <section className="surface tp-intro">
         <h3 className="surface__title">NEXUS Touchpad shortcuts</h3>
         <p className="ctl__hint">
-          Plug the touchpad into this computer with USB, then connect and pick “NEXUS Touchpad”.
-          Rename its pages and change what every button shows and sends: a key combo, a media key,
-          or an app or link to open. Nothing changes on the touchpad until you save, and it keeps
-          what you save through restarts and firmware updates.
+          Rename the touchpad's pages and change what every button shows and sends: a key combo, a
+          media key, or an app or link to open. Nothing changes on the touchpad until you save, and
+          it keeps what you save through restarts and firmware updates.
         </p>
-        {!navigator.serial ? (
-          <p className="warn">This browser can't talk to USB serial ports. Use Chrome or Edge.</p>
+        <p className="ctl__hint">
+          <strong>USB:</strong> plug the touchpad into this computer, connect and pick “NEXUS
+          Touchpad”. <strong>Bluetooth</strong> (a touchpad on the NEXUS dongle): on the touchpad,
+          open Settings &gt; Edit from PC, then connect here and enter the code it shows.
+        </p>
+        {!navigator.serial && !navigator.bluetooth ? (
+          <p className="warn">This browser can't talk to USB or Bluetooth devices. Use Chrome or Edge.</p>
         ) : (
-          <div className="row">
-            <button className="btn btn--primary" onClick={connect} disabled={state === "busy"}>
-              {state === "busy" ? "Connecting…" : "Connect over USB"}
-            </button>
+          <div className="row row--wrap">
+            {navigator.serial && (
+              <button className="btn btn--primary" onClick={() => connect("usb")} disabled={state === "busy"}>
+                {state === "busy" ? "Connecting…" : "Connect over USB"}
+              </button>
+            )}
+            {navigator.bluetooth && (
+              <button className="btn" onClick={() => connect("ble")} disabled={state === "busy"}>
+                Connect over Bluetooth
+              </button>
+            )}
           </div>
         )}
       </section>

@@ -377,6 +377,14 @@ firmware show up here with no change), `B`, `P` and `K` lines upload, `S`
 checks and keeps, `D` resets to the firmware's own pages. The firmware side,
 and its tests, are `src/deck.c` and `src/deck_text.c` in the touchpad's repo.
 
+**Over Bluetooth** (a touchpad on the NEXUS dongle): on the touchpad,
+Settings > Edit from PC opens a two-minute window and shows a code; Connect
+over Bluetooth (Web Bluetooth, filtered to the editor's service) asks for it
+and sends `A <code>` before anything else. The same lines go as 20-byte
+writes and come back as notifications. The built-in icons (74 KB) are kept
+in localStorage from a visit over USB, so over Bluetooth only `Iu`, your own,
+is fetched. The touchpad never pairs with the computer: the code is the lock.
+
 **Keys** come from the keymap editor's own picker (`KeycodeGrid`, exported
 from `Studio.jsx`), with Ctrl, Shift, Alt and Win as toggles over it, or
 recorded from a keypress through `usageFromEvent`. Windows never lets a page
