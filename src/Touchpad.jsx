@@ -16,11 +16,17 @@ import { usageFromEvent, usageName } from "./keycodes.js";
  *   P / K  lines of the upload
  *   S      check it, keep it, show it
  *   D      back to the pages the firmware starts with
- *   U <slot> <row> <hex>   one row of an icon of your own, 40 of them
- *   W <slot>               keep that icon      X <slot>   delete it
+ *   U <slot> <row> <hex>          one row of an icon of your own's shape, 40 of them
+ *   C <slot> <row> <half> <hex>   half a row of its colours (RGB565), 80 of them
+ *   W <slot>                      keep that icon (in colour if every C came)
+ *   X <slot>                      delete it
  *
  * Your icons are numbered from the header's fifth number (192) up, one per
- * slot (8). They live on the touchpad only.
+ * slot (24). They live on the touchpad only. "I" follows a colour icon's
+ * line with "J <icon> <hex>", its colours.
+ *
+ * An icon here is its 1600 alphas (0-15), with .rgb, its 1600 RGB565
+ * colours, when it has them: drawn white without.
  */
 
 const PORT = { usbVendorId: 0x1d50, usbProductId: 0x615f };
@@ -143,11 +149,17 @@ function parsePages(lines) {
   return pages;
 }
 
-/** { number: 1600 alphas 0-15 }, by the number each line names. */
+/** { number: 1600 alphas 0-15 (.rgb: its colours) }, by the number each line names. */
 function parseIcons(lines) {
   const icons = {};
   for (const l of lines) {
-    const [, id, hex = ""] = l.split(" ");
+    const [kind, id, hex = ""] = l.split(" ");
+    if (kind === "J") {
+      const rgb = new Uint16Array(1600);
+      for (let p = 0; p < 1600; p++) rgb[p] = parseInt(hex.substr(p * 4, 4), 16) || 0;
+      if (icons[+id]) icons[+id].rgb = rgb;
+      continue;
+    }
     const a = new Uint8Array(1600);
     for (let i = 0; i < 800; i++) {
       const b = parseInt(hex.substr(i * 2, 2), 16) || 0;
@@ -167,7 +179,7 @@ function parseIcons(lines) {
  * dark parts become the icon, as a line drawing on white would. Invert
  * swaps either. Fitted into 34 px, the margin the built-in icons keep.
  */
-function imageToAlphas(img, invert) {
+function imageToAlphas(img, invert, keepColours) {
   const c = document.createElement("canvas");
   c.width = c.height = 40;
   const ctx = c.getContext("2d", { willReadFrequently: true });
@@ -180,14 +192,39 @@ function imageToAlphas(img, invert) {
   for (let p = 0; p < 1600; p++) if (d[p * 4 + 3] < 200) clear++;
   const byAlpha = clear > 160;   // a tenth of it see-through: it has a shape of its own
   const out = new Uint8Array(1600);
+  const rgb = keepColours ? new Uint16Array(1600) : null;
   for (let p = 0; p < 1600; p++) {
     const [r, g, b, a] = d.subarray(p * 4, p * 4 + 4);
     let v = byAlpha ? a : 255 - (0.2126 * r + 0.7152 * g + 0.0722 * b) * (a / 255) - (255 - a);
     v = Math.max(0, Math.min(255, v));
     if (invert) v = 255 - v;
     out[p] = Math.round((v * 15) / 255);
+    if (rgb) rgb[p] = to565([r, g, b]);
   }
+  if (rgb) out.rgb = rgb;
   return out;
+}
+
+/** Whether an image has colours worth keeping: a few saturated pixels. */
+function hasColour(img) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 40;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, 40, 40);
+  const d = ctx.getImageData(0, 0, 40, 40).data;
+  let n = 0;
+  for (let p = 0; p < 1600; p++) {
+    const [r, g, b, a] = d.subarray(p * 4, p * 4 + 4);
+    if (a > 128 && Math.max(r, g, b) - Math.min(r, g, b) > 48) n++;
+  }
+  return n > 16;
+}
+
+/** Row r, half h of an icon's colours as the "C" line sends it: 20 pixels, 80 hex digits. */
+function rgbHex(rgb, r, h) {
+  let hex = "";
+  for (let x = h * 20; x < h * 20 + 20; x++) hex += rgb[r * 40 + x].toString(16).padStart(4, "0");
+  return hex;
 }
 
 /** Row r of an icon as the "U" line sends it: 20 bytes, 40 hex digits. */
@@ -214,16 +251,21 @@ function problem(pages) {
 
 // --- drawing --------------------------------------------------------------------
 
-/** An icon as the touchpad draws it: white, its alpha from the device. */
+/** An icon as the touchpad draws it: its alpha from the device, white or in its colours. */
 function Icon({ bits, size = 40 }) {
   const ref = useRef(null);
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (!ctx || !bits) return;
     const img = ctx.createImageData(40, 40);
-    for (let p = 0; p < 1600; p++) img.data.set([255, 255, 255, Math.round((bits[p] * 255) / 15)], p * 4);
+    for (let p = 0; p < 1600; p++) {
+      const c = bits.rgb?.[p];
+      const rgb = c === undefined ? [255, 255, 255]
+        : [((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31];
+      img.data.set([...rgb, Math.round((bits[p] * 255) / 15)], p * 4);
+    }
     ctx.putImageData(img, 0, 0);
-  }, [bits]);
+  }, [bits, bits?.rgb]);
   return <canvas ref={ref} width={40} height={40} style={{ width: size, height: size }} aria-hidden="true" />;
 }
 
@@ -232,15 +274,18 @@ function IconUpload({ title, color, busy, onSend, onCancel }) {
   const [img, setImg] = useState(null);
   const [name, setName] = useState("");
   const [invert, setInvert] = useState(false);
+  const [keep, setKeep] = useState(true);
   const [bad, setBad] = useState(null);
-  const alphas = img ? imageToAlphas(img, invert) : null;
+  const alphas = img ? imageToAlphas(img, invert, keep) : null;
 
   const pick = (file) => {
     if (!file) return;
     setBad(null);
     const url = URL.createObjectURL(file);
     const im = new Image();
-    im.onload = () => { setImg(im); setName(file.name); URL.revokeObjectURL(url); };
+    im.onload = () => {
+      setImg(im); setName(file.name); setKeep(hasColour(im)); URL.revokeObjectURL(url);
+    };
     im.onerror = () => { setBad("That file isn't an image this browser can read"); URL.revokeObjectURL(url); };
     im.src = url;
   };
@@ -263,12 +308,17 @@ function IconUpload({ title, color, busy, onSend, onCancel }) {
           <span className="tp-upload__key tp-upload__key--small" style={{ background: css565(color) }}><Icon bits={alphas} size={40} /></span>
           <div className="ctl">
             <label className="row">
+              <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+              <span className="ctl__label">Keep colours</span>
+            </label>
+            <label className="row">
               <input type="checkbox" checked={invert} onChange={(e) => setInvert(e.target.checked)} />
               <span className="ctl__label">Invert</span>
             </label>
             <p className="ctl__hint">
-              A logo on a see-through background keeps its shape; on a solid background its dark
-              parts become the icon. Invert if it comes out the wrong way round.
+              Keep colours draws it as it is, a logo in its own colours; off, it is white like the
+              built-in icons. A logo on a see-through background keeps its shape; on a solid
+              background its dark parts become the icon, and Invert swaps that.
             </p>
           </div>
         </div>
@@ -391,6 +441,11 @@ export default function Touchpad({ onNote }) {
     try {
       const l = link.current, slot = id - head.userBase;
       for (let r = 0; r < 40; r++) await l.ask(`U ${slot} ${r} ${rowHex(alphas, r)}`);
+      if (alphas.rgb) {
+        for (let r = 0; r < 40; r++) {
+          for (let h = 0; h < 2; h++) await l.ask(`C ${slot} ${r} ${h} ${rgbHex(alphas.rgb, r, h)}`);
+        }
+      }
       await l.ask(`W ${slot}`);
       await loadIcons();
       if (assign) editKey((key) => { key.icon = id; });
@@ -692,7 +747,7 @@ export default function Touchpad({ onNote }) {
               replacing one changes it on every button that uses it.
             </p>
             <div className="tp-mine__grid">
-              {userIds.map((id) => {
+              {userIds.filter((id) => icons[id] || id === freeId).map((id) => {
                 const n = id - head.userBase + 1, uses = usesOf(id);
                 return icons[id] ? (
                   <div key={id} className={"tp-mine__slot" + (managing === id ? " is-active" : "")}>

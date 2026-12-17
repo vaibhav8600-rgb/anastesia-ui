@@ -384,12 +384,17 @@ see Win+letter, so Win is ticked by hand and the letter recorded. The checks
 match the firmware's: 11-character printable labels, and app names in the
 characters the touchpad can type.
 
-**Icons of your own.** *Your icons*, under the page and the button, shows all
-eight slots with their actions in sight: **Add icon** in an empty slot, and
+**Icons of your own.** *Your icons*, under the page and the button, shows
+yours (up to 24, in the touchpad's own flash, which reflashing leaves) and an
+**Add icon** tile, with the actions in sight: for each,
 for a filled one how many buttons use it, **Replace** and **Delete**. A button
 shows an icon by its slot, so replacing one changes it on every button that
 uses it. A button's own Icon list offers them too, with Upload for a new one
 straight onto that button. Any image the browser can read (PNG, SVG, JPEG…).
+**Keep colours** (on by itself for a coloured image) sends its colours too, so
+a logo stays in its own colours on the glass; off, it is white like the
+built-in icons. Colours go as 80 `C <slot> <row> <half> <hex>` lines of RGB565
+after the 40 shape rows.
 The image is fitted into 34 px of the touchpad's 40, as its own icons are,
 and turned into the 16 levels of white the glass draws: a logo on a
 see-through background keeps its shape from its alpha, one on a solid
