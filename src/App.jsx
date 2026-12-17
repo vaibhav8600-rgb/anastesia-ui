@@ -15,6 +15,7 @@ import { Keymap, ImportExport, Surface } from "./Board.jsx";
 import Heatmap from "./Heatmap.jsx";
 import RollMap from "./RollMap.jsx";
 import PollRate from "./PollRate.jsx";
+import Touchpad from "./Touchpad.jsx";
 import Status from "./Status.jsx";
 import Loading from "./Loading.jsx";
 import ThemeToggle, { useTheme } from "./Theme.jsx";
@@ -250,6 +251,9 @@ export default function App() {
    */
   const [studioOnly, setStudioOnly] = useState(false);
   const [pollOnly, setPollOnly] = useState(false);
+  // The NEXUS Touchpad's shortcut buttons: its own USB port and line protocol,
+  // nothing to do with the trackball's shell.
+  const [touchpadOnly, setTouchpadOnly] = useState(false);
 
   useEffect(() => { if (status === "demo") startDemo(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -296,6 +300,30 @@ export default function App() {
     );
   }
 
+  if (touchpadOnly) {
+    return (
+      <div className="app app--studio">
+        <header className="bar">
+          <span className="brand"><strong>Anastasia</strong></span>
+          <span className="chip">NEXUS Touchpad</span>
+          <div className="bar__spacer" />
+          <ThemeToggle theme={theme} onToggle={toggleTheme} />
+          <button className="btn btn--ghost" onClick={() => { setTouchpadOnly(false); setNote(null); }}>
+            Back
+          </button>
+        </header>
+        <main className="studio-only">
+          <div className="studio-only__col">
+            <Touchpad onNote={setNote} />
+          </div>
+        </main>
+        {note && (
+          <p className="toast" role="status" onClick={() => setNote(null)}>{note}</p>
+        )}
+      </div>
+    );
+  }
+
   if (!state) {
     return (
       <Welcome
@@ -305,6 +333,7 @@ export default function App() {
         onConnect={connect}
         onStudio={() => { setNote(null); setStudioOnly(true); }}
         onPoll={() => setPollOnly(true)}
+        onTouchpad={() => { setNote(null); setTouchpadOnly(true); }}
         onDemo={startDemo}
         onClearLog={() => setLog([])}
         theme={theme}
@@ -537,7 +566,7 @@ function KnobSection({ section, state, values, busy, onChange }) {
   );
 }
 
-function Welcome({ status, note, log, onConnect, onStudio, onPoll, onDemo, onClearLog, theme, onToggleTheme }) {
+function Welcome({ status, note, log, onConnect, onStudio, onPoll, onTouchpad, onDemo, onClearLog, theme, onToggleTheme }) {
   const none = !supported.usb && !supported.ble;
   return (
     <div className="welcome">
@@ -581,6 +610,14 @@ function Welcome({ status, note, log, onConnect, onStudio, onPoll, onDemo, onCle
               Open the keymap editor on its own
             </button>{" "}
             — it works with any ZMK device that has Studio enabled.
+          </p>
+        )}
+
+        {supported.usb && (
+          <p className="welcome__aside">
+            Have a NEXUS Touchpad?{" "}
+            <button className="linkish" onClick={onTouchpad}>Edit its shortcut buttons</button>{" "}
+            — over USB, no reflashing.
           </p>
         )}
 

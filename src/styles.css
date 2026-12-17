@@ -3203,3 +3203,45 @@ button.rail__item:hover { background: var(--glass-bg-3); }
 .poll__line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
 .poll__dot { fill: var(--accent); }
 .poll__empty { fill: var(--muted); font-size: 15px; text-anchor: middle; }
+
+/* ---------- NEXUS Touchpad shortcuts (Touchpad.jsx) ---------- */
+
+.tp { display: grid; gap: 1rem; }
+.tp-bar { gap: 0.5rem; }
+.tp-layout { display: grid; grid-template-columns: minmax(16rem, 22rem) 1fr; gap: 1rem; align-items: start; }
+@media (max-width: 860px) { .tp-layout { grid-template-columns: 1fr; } }
+
+/* The page as the touchpad's glass shows it: black, rounded coloured keys. */
+.tp-pad { display: grid; gap: 0.75rem; padding: 1rem; border-radius: var(--radius); background: #000; }
+.tp-pad .ctl__hint { color: #a8a3bf; }
+.tp-pad__name {
+  background: transparent; border: 0; border-bottom: 1px solid transparent; color: #fff;
+  font: inherit; font-size: 1.15rem; font-weight: 650; padding: 0.15rem 0; width: 100%;
+}
+.tp-pad__name:focus { outline: none; border-bottom-color: var(--accent); }
+.tp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+.tp-key {
+  aspect-ratio: 1; border: 0; border-radius: 22%; color: #fff; cursor: pointer; font: inherit;
+  font-size: 0.72rem; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.2rem; padding: 0.25rem; outline: 3px solid transparent; outline-offset: 2px;
+}
+.tp-key span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-key.is-active { outline-color: var(--accent); }
+.tp-key:focus-visible { outline-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.tp-key--add { background: transparent; border: 2px dashed #3a3650; color: #a8a3bf; font-size: 1.8rem; }
+
+.tp-edit { gap: 1rem; }
+.tp-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr)); gap: 0.35rem; max-height: 11rem; overflow: hidden auto; }
+.tp-icon {
+  display: grid; place-items: center; aspect-ratio: 1; border: 0; border-radius: var(--radius-sm);
+  background: #2a2640; cursor: pointer; padding: 0; min-width: 0;
+}
+.tp-icon.is-active { background: var(--accent); }
+.tp-swatch {
+  width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  outline: 2px solid transparent; outline-offset: 2px;
+}
+.tp-swatch.is-active { outline-color: var(--text); }
+.tp-swatch--any { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.tp-swatch--any::-webkit-color-swatch-wrapper { padding: 0; opacity: 0; }
+.tp-intro { gap: 0.75rem; max-width: 40rem; }

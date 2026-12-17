@@ -35,6 +35,9 @@ A polling-rate test opens the same way, and needs no connection at all: it
 reads the pointer, not the device, so it works for any mouse. See
 [Polling rate](#polling-rate).
 
+The NEXUS Touchpad's shortcut editor opens the same way, from "Edit its
+shortcut buttons". See [NEXUS Touchpad shortcuts](#nexus-touchpad-shortcuts).
+
 | Tab | What it covers |
 | --- | --- |
 | Keymap | A live key binding editor over ZMK Studio's RPC, plus profile slots, per-connection assignment, autoswitch, Windows/macOS mode |
@@ -342,6 +345,33 @@ No pointer lock. It kept the cursor from pinning at the screen edge, where the
 OS stops sending moves, but it hid the cursor — so move in circles instead.
 There is no interval histogram either: at 0.1ms timestamp resolution, anything
 above about 4kHz would be mostly quantisation.
+
+## NEXUS Touchpad shortcuts
+
+`src/Touchpad.jsx`, opened from "Edit its shortcut buttons" on the connect
+screen. The [NEXUS Touchpad](https://github.com/vaibhav8600-rgb/nexus-touchpad)
+has a shortcut pad: four pages of up to twelve buttons, each a label, an icon,
+a colour and either a key combo or an app or link it opens through Windows'
+Run box. This edits them over USB, with no reflashing.
+
+**Its own port and protocol.** The touchpad opens a USB serial port just for
+this (`1D50:615F`, filtered in the chooser), separate from ZMK's and from
+anything `device.js` speaks. It is a line protocol, each line answered `ok` or
+`ERR <why>`: `?` lists the pages, `I` sends the icons as 40x40 4-bit alpha
+bitmaps (so the editor draws exactly what the glass does, and new icons in the
+firmware show up here with no change), `B`, `P` and `K` lines upload, `S`
+checks and keeps, `D` resets to the firmware's own pages. The firmware side,
+and its tests, are `src/deck.c` and `src/deck_text.c` in the touchpad's repo.
+
+**Keys** come from the keymap editor's own picker (`KeycodeGrid`, exported
+from `Studio.jsx`), with Ctrl, Shift, Alt and Win as toggles over it, or
+recorded from a keypress through `usageFromEvent`. Windows never lets a page
+see Win+letter, so Win is ticked by hand and the letter recorded. The checks
+match the firmware's: 11-character printable labels, and app names in the
+characters the touchpad can type.
+
+The touchpad itself also changes a button: hold it, and pick one of its
+built-in shortcuts.
 
 ## The design system: glass over a wash, lit from the top-left
 

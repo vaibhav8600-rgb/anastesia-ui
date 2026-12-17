@@ -1420,7 +1420,7 @@ function ParamField({ id, label, info, value, onChange, layers }) {
  * flat, grouped and coloured by the same types the keycaps use, it answers
  * "what can I put here" by being looked at.
  */
-function KeycodeGrid({ id, label, value, onChange }) {
+export function KeycodeGrid({ id, label, value, onChange }) {
   const [q, setQ] = useState("");
   const known = ALL_CHOICES.some((c) => c.param === value);
   const needle = q.trim().toLowerCase();
