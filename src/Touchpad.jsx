@@ -228,7 +228,7 @@ function Icon({ bits, size = 40 }) {
 }
 
 /** Pick an image, see it as the touchpad will draw it, send it to a slot. */
-function IconUpload({ color, busy, onSend, onCancel }) {
+function IconUpload({ title, color, busy, onSend, onCancel }) {
   const [img, setImg] = useState(null);
   const [name, setName] = useState("");
   const [invert, setInvert] = useState(false);
@@ -247,6 +247,7 @@ function IconUpload({ color, busy, onSend, onCancel }) {
 
   return (
     <div className="tp-upload">
+      {title && <h4 className="tp-upload__title">{title}</h4>}
       <div className="row row--wrap">
         <label className="btn btn--file">
           {img ? "Choose another image" : "Choose an image"}
@@ -290,7 +291,8 @@ export default function Touchpad({ onNote }) {
   const [pages, setPages] = useState([]);
   const [icons, setIcons] = useState({});
   const [head, setHead] = useState({ builtIn: 0, userBase: 192, userSlots: 0 });
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState(false); // the button panel's: a new icon for it
+  const [managing, setManaging] = useState(null);     // the manager's: the slot's icon number
   const [cur, setCur] = useState(0);
   const [sel, setSel] = useState(-1);
   const [dirty, setDirty] = useState(false);
@@ -374,18 +376,29 @@ export default function Touchpad({ onNote }) {
   const userIds = Array.from({ length: head.userSlots }, (_, k) => head.userBase + k);
   const freeId = userIds.find((id) => !icons[id]) ?? null;
 
-  const sendIcon = async (alphas) => {
-    const id = freeId;
+  /** How many buttons, on every page, show icon id. */
+  const usesOf = (id) => pages.reduce((n, p) => n + p.keys.filter((key) => key.icon === id).length, 0);
+
+  /**
+   * Send an icon into slot id: a new one, or over the one there (buttons
+   * point at the slot, so every button showing it changes with it). assign:
+   * also put it on the selected button.
+   */
+  const sendIcon = async (alphas, id, assign) => {
     if (id === null) return;
+    const replacing = !!icons[id];
     setState("busy");
     try {
       const l = link.current, slot = id - head.userBase;
       for (let r = 0; r < 40; r++) await l.ask(`U ${slot} ${r} ${rowHex(alphas, r)}`);
       await l.ask(`W ${slot}`);
       await loadIcons();
-      editKey((key) => { key.icon = id; });
+      if (assign) editKey((key) => { key.icon = id; });
       setUploading(false);
-      onNote("Icon saved on the touchpad. Save the page to keep it on this button.");
+      setManaging(null);
+      onNote(assign ? "Icon saved on the touchpad. Save the page to keep it on this button."
+        : replacing ? `Icon replaced on the touchpad${usesOf(id) ? ", and on every button that shows it" : ""}.`
+          : "Icon added. Pick it for a button from that button's Icon list.");
     } catch (e) {
       onNote(`Icon not sent: ${e.message}`);
     }
@@ -393,13 +406,14 @@ export default function Touchpad({ onNote }) {
   };
 
   const deleteIcon = async (id) => {
-    const users = pages.reduce((n, p) => n + p.keys.filter((key) => key.icon === id).length, 0);
+    const users = usesOf(id);
     const note = users ? ` ${users} button${users > 1 ? "s use" : " uses"} it and will show no icon.` : "";
     if (!confirm(`Delete this icon from the touchpad?${note}`)) return;
     setState("busy");
     try {
       await link.current.ask(`X ${id - head.userBase}`);
       await loadIcons();
+      if (managing === id) setManaging(null);
     } catch (e) {
       onNote(e.message);
     }
@@ -551,16 +565,11 @@ export default function Touchpad({ onNote }) {
                     </span>
                     <div className="tp-icons">
                       {userIds.filter((id) => icons[id]).map((id) => (
-                        <span key={id} className="tp-icon-wrap">
-                          <button type="button" className={"tp-icon" + (id === k.icon ? " is-active" : "")}
-                                  aria-label={`Your icon ${id - head.userBase + 1}`}
-                                  onClick={() => editKey((key) => { key.icon = id; })}>
-                            <Icon bits={icons[id]} size={32} />
-                          </button>
-                          <button type="button" className="tp-icon__del" disabled={busy}
-                                  aria-label={`Delete your icon ${id - head.userBase + 1}`} title="Delete this icon"
-                                  onClick={() => deleteIcon(id)}>×</button>
-                        </span>
+                        <button key={id} type="button" className={"tp-icon" + (id === k.icon ? " is-active" : "")}
+                                aria-label={`Your icon ${id - head.userBase + 1}`}
+                                onClick={() => editKey((key) => { key.icon = id; })}>
+                          <Icon bits={icons[id]} size={32} />
+                        </button>
                       ))}
                       {freeId !== null && !uploading && (
                         <button type="button" className="tp-icon tp-icon--add" disabled={busy}
@@ -570,18 +579,13 @@ export default function Touchpad({ onNote }) {
                       )}
                     </div>
                     {uploading && (
-                      <IconUpload color={k.color} busy={busy} onSend={sendIcon} onCancel={() => setUploading(false)} />
+                      <IconUpload title="A new icon for this button" color={k.color} busy={busy}
+                                  onSend={(a) => sendIcon(a, freeId, true)} onCancel={() => setUploading(false)} />
                     )}
                     {freeId === null && (
-                      <p className="ctl__hint">All {head.userSlots} slots are used: delete one (×) to upload another.</p>
+                      <p className="ctl__hint">All {head.userSlots} slots are used: replace or delete one in Your icons, below.</p>
                     )}
                   </>
-                )}
-                {head.userSlots === 0 && (
-                  <p className="ctl__hint">
-                    Icons of your own need newer touchpad firmware: flash the latest
-                    nexus_touchpad build, then disconnect and connect again here.
-                  </p>
                 )}
               </div>
 
@@ -668,6 +672,65 @@ export default function Touchpad({ onNote }) {
           )}
         </section>
       </div>
+
+      <section className="surface tp-mine" aria-label="Your icons">
+        <div className="row row--wrap">
+          <h3 className="surface__title">Your icons</h3>
+          {head.userSlots > 0 && (
+            <span className="codes__count">{userIds.filter((id) => icons[id]).length} of {head.userSlots} slots</span>
+          )}
+        </div>
+        {head.userSlots === 0 ? (
+          <p className="ctl__hint">
+            Icons of your own need newer touchpad firmware: flash the latest nexus_touchpad build,
+            then disconnect and connect again here.
+          </p>
+        ) : (
+          <>
+            <p className="ctl__hint">
+              Kept on the touchpad, not in any repository. A button shows an icon by its slot, so
+              replacing one changes it on every button that uses it.
+            </p>
+            <div className="tp-mine__grid">
+              {userIds.map((id) => {
+                const n = id - head.userBase + 1, uses = usesOf(id);
+                return icons[id] ? (
+                  <div key={id} className={"tp-mine__slot" + (managing === id ? " is-active" : "")}>
+                    <span className="tp-mine__art"><Icon bits={icons[id]} size={40} /></span>
+                    <span className="tp-mine__meta">
+                      Slot {n} · {uses ? `${uses} button${uses > 1 ? "s" : ""}` : "not used"}
+                    </span>
+                    <div className="row">
+                      <button className="pill" disabled={busy} onClick={() => setManaging(id)}>Replace</button>
+                      <button className="pill tp-mine__del" disabled={busy} onClick={() => deleteIcon(id)}>Delete</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button key={id} type="button" disabled={busy}
+                          className={"tp-mine__slot tp-mine__slot--empty" + (managing === id ? " is-active" : "")}
+                          onClick={() => setManaging(id)}>
+                    <span className="tp-mine__plus" aria-hidden="true">+</span>
+                    <span>Add icon</span>
+                    <span className="tp-mine__meta">Slot {n}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {managing !== null && (
+              <IconUpload
+                key={managing}
+                title={icons[managing]
+                  ? `Replace the icon in slot ${managing - head.userBase + 1}`
+                  : `A new icon in slot ${managing - head.userBase + 1}`}
+                color={k?.color ?? to565(COLOURS[11])}
+                busy={busy}
+                onSend={(a) => sendIcon(a, managing, false)}
+                onCancel={() => setManaging(null)}
+              />
+            )}
+          </>
+        )}
+      </section>
     </div>
   );
 }

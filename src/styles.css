@@ -3278,14 +3278,6 @@ button.rail__item:hover { background: var(--glass-bg-3); }
 
 /* Your own icons, under the built-in ones. */
 .tp-icons__mine { margin-top: 0.5rem; }
-.tp-icon-wrap { position: relative; display: grid; }
-.tp-icon__del {
-  position: absolute; top: -0.35rem; right: -0.35rem; width: 1.15rem; height: 1.15rem; padding: 0;
-  border: 0; border-radius: 50%; cursor: pointer; font: inherit; font-size: 0.8rem; line-height: 1;
-  background: var(--danger); color: var(--accent-ink); opacity: 0; transition: opacity 120ms ease;
-}
-.tp-icon-wrap:hover .tp-icon__del, .tp-icon__del:focus-visible { opacity: 1; }
-@media (hover: none) { .tp-icon__del { opacity: 1; } }
 .tp-icon--add {
   grid-template-rows: auto auto; gap: 0; color: var(--muted); font-size: 1.1rem; line-height: 1;
   background: transparent; border: 1.5px dashed var(--line);
@@ -3298,3 +3290,20 @@ button.rail__item:hover { background: var(--glass-bg-3); }
 .tp-upload__key { display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 22%; }
 .tp-upload__key--small { width: 3.25rem; height: 3.25rem; }
 .tp-upload__bad { color: var(--danger-text); }
+
+/* The manager: all eight slots, filled or not, with their actions in sight. */
+.tp-mine { gap: 0.75rem; }
+.tp-mine__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; }
+.tp-mine__slot {
+  display: grid; justify-items: center; gap: 0.45rem; padding: 0.75rem 0.5rem;
+  border-radius: var(--radius-sm); border: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--text) 4%, transparent); font: inherit; color: var(--text);
+}
+.tp-mine__slot.is-active { border-color: var(--accent); }
+.tp-mine__art { display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 22%; background: #58585c; }
+.tp-mine__meta { font-size: var(--fs-body); color: var(--muted); }
+.tp-mine__del { color: var(--danger-text); }
+.tp-mine__slot--empty { cursor: pointer; border-style: dashed; color: var(--muted); align-content: center; min-height: 9rem; }
+.tp-mine__slot--empty:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.tp-mine__plus { font-size: 1.6rem; line-height: 1; }
+.tp-upload__title { margin: 0; font-size: var(--fs-label); font-weight: 650; }

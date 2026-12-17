@@ -384,8 +384,12 @@ see Win+letter, so Win is ticked by hand and the letter recorded. The checks
 match the firmware's: 11-character printable labels, and app names in the
 characters the touchpad can type.
 
-**Icons of your own.** Under the built-in icons, *Your icons* holds up to
-eight more, uploaded from any image the browser can read (PNG, SVG, JPEG…).
+**Icons of your own.** *Your icons*, under the page and the button, shows all
+eight slots with their actions in sight: **Add icon** in an empty slot, and
+for a filled one how many buttons use it, **Replace** and **Delete**. A button
+shows an icon by its slot, so replacing one changes it on every button that
+uses it. A button's own Icon list offers them too, with Upload for a new one
+straight onto that button. Any image the browser can read (PNG, SVG, JPEG…).
 The image is fitted into 34 px of the touchpad's 40, as its own icons are,
 and turned into the 16 levels of white the glass draws: a logo on a
 see-through background keeps its shape from its alpha, one on a solid
