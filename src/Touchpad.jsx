@@ -577,6 +577,12 @@ export default function Touchpad({ onNote }) {
                     )}
                   </>
                 )}
+                {head.userSlots === 0 && (
+                  <p className="ctl__hint">
+                    Icons of your own need newer touchpad firmware: flash the latest
+                    nexus_touchpad build, then disconnect and connect again here.
+                  </p>
+                )}
               </div>
 
               <div className="ctl">
