@@ -16,6 +16,11 @@ import { usageFromEvent, usageName } from "./keycodes.js";
  *   P / K  lines of the upload
  *   S      check it, keep it, show it
  *   D      back to the pages the firmware starts with
+ *   U <slot> <row> <hex>   one row of an icon of your own, 40 of them
+ *   W <slot>               keep that icon      X <slot>   delete it
+ *
+ * Your icons are numbered from the header's fifth number (192) up, one per
+ * slot (8). They live on the touchpad only.
  */
 
 const PORT = { usbVendorId: 0x1d50, usbProductId: 0x615f };
@@ -117,6 +122,12 @@ class Link {
   }
 }
 
+/** The header's numbers: where your icons start and how many slots there are. */
+function parseHeader(line) {
+  const n = (line ?? "").split(" ").slice(2).map(Number);
+  return { builtIn: n[2] ?? 0, userBase: n[3] ?? 192, userSlots: n[4] ?? 0 };
+}
+
 function parsePages(lines) {
   if (!/^NEXUS-DECK 1 /.test(lines[0] ?? "")) throw new Error("That port isn't a NEXUS Touchpad's shortcut editor");
   const pages = [];
@@ -132,16 +143,58 @@ function parsePages(lines) {
   return pages;
 }
 
+/** { number: 1600 alphas 0-15 }, by the number each line names. */
 function parseIcons(lines) {
-  return lines.map((l) => {
-    const hex = l.split(" ")[2] ?? "", a = new Uint8Array(1600);
+  const icons = {};
+  for (const l of lines) {
+    const [, id, hex = ""] = l.split(" ");
+    const a = new Uint8Array(1600);
     for (let i = 0; i < 800; i++) {
       const b = parseInt(hex.substr(i * 2, 2), 16) || 0;
       a[i * 2] = b >> 4;
       a[i * 2 + 1] = b & 15;
     }
-    return a;
-  });
+    icons[+id] = a;
+  }
+  return icons;
+}
+
+/**
+ * Any image as a touchpad icon: 40 x 40 alphas 0-15, drawn white.
+ *
+ * A logo with a transparent background (most PNGs and SVGs) keeps its shape
+ * from its alpha. One on a solid background has none to give, so there the
+ * dark parts become the icon, as a line drawing on white would. Invert
+ * swaps either. Fitted into 34 px, the margin the built-in icons keep.
+ */
+function imageToAlphas(img, invert) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 40;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high";
+  const w = img.naturalWidth || img.width || 40, h = img.naturalHeight || img.height || 40;
+  const k = 34 / Math.max(w, h);
+  ctx.drawImage(img, (40 - w * k) / 2, (40 - h * k) / 2, w * k, h * k);
+  const d = ctx.getImageData(0, 0, 40, 40).data;
+  let clear = 0;
+  for (let p = 0; p < 1600; p++) if (d[p * 4 + 3] < 200) clear++;
+  const byAlpha = clear > 160;   // a tenth of it see-through: it has a shape of its own
+  const out = new Uint8Array(1600);
+  for (let p = 0; p < 1600; p++) {
+    const [r, g, b, a] = d.subarray(p * 4, p * 4 + 4);
+    let v = byAlpha ? a : 255 - (0.2126 * r + 0.7152 * g + 0.0722 * b) * (a / 255) - (255 - a);
+    v = Math.max(0, Math.min(255, v));
+    if (invert) v = 255 - v;
+    out[p] = Math.round((v * 15) / 255);
+  }
+  return out;
+}
+
+/** Row r of an icon as the "U" line sends it: 20 bytes, 40 hex digits. */
+function rowHex(alphas, r) {
+  let hex = "";
+  for (let x = 0; x < 40; x += 2) hex += ((alphas[r * 40 + x] << 4) | alphas[r * 40 + x + 1]).toString(16).padStart(2, "0");
+  return hex;
 }
 
 /** What's wrong with the pages before they go, or null. */
@@ -174,13 +227,70 @@ function Icon({ bits, size = 40 }) {
   return <canvas ref={ref} width={40} height={40} style={{ width: size, height: size }} aria-hidden="true" />;
 }
 
+/** Pick an image, see it as the touchpad will draw it, send it to a slot. */
+function IconUpload({ color, busy, onSend, onCancel }) {
+  const [img, setImg] = useState(null);
+  const [name, setName] = useState("");
+  const [invert, setInvert] = useState(false);
+  const [bad, setBad] = useState(null);
+  const alphas = img ? imageToAlphas(img, invert) : null;
+
+  const pick = (file) => {
+    if (!file) return;
+    setBad(null);
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => { setImg(im); setName(file.name); URL.revokeObjectURL(url); };
+    im.onerror = () => { setBad("That file isn't an image this browser can read"); URL.revokeObjectURL(url); };
+    im.src = url;
+  };
+
+  return (
+    <div className="tp-upload">
+      <div className="row row--wrap">
+        <label className="btn btn--file">
+          {img ? "Choose another image" : "Choose an image"}
+          <input type="file" accept="image/*" onChange={(e) => pick(e.target.files?.[0])} />
+        </label>
+        {name && <span className="ctl__hint">{name}</span>}
+      </div>
+      {bad && <p className="ctl__hint tp-upload__bad">{bad}</p>}
+      {alphas && (
+        <div className="row row--wrap tp-upload__preview">
+          {/* As the glass draws it: white on the button's colour, at 2x and 1x. */}
+          <span className="tp-upload__key" style={{ background: css565(color) }}><Icon bits={alphas} size={80} /></span>
+          <span className="tp-upload__key tp-upload__key--small" style={{ background: css565(color) }}><Icon bits={alphas} size={40} /></span>
+          <div className="ctl">
+            <label className="row">
+              <input type="checkbox" checked={invert} onChange={(e) => setInvert(e.target.checked)} />
+              <span className="ctl__label">Invert</span>
+            </label>
+            <p className="ctl__hint">
+              A logo on a see-through background keeps its shape; on a solid background its dark
+              parts become the icon. Invert if it comes out the wrong way round.
+            </p>
+          </div>
+        </div>
+      )}
+      <div className="row row--wrap">
+        <button className="btn btn--primary" disabled={!alphas || busy} onClick={() => onSend(alphas)}>
+          {busy ? "Sending…" : "Use this icon"}
+        </button>
+        <button className="btn btn--ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
 // --- the view ---------------------------------------------------------------------
 
 export default function Touchpad({ onNote }) {
   const link = useRef(null);
   const [state, setState] = useState("idle");       // idle | busy | ready
   const [pages, setPages] = useState([]);
-  const [icons, setIcons] = useState([]);
+  const [icons, setIcons] = useState({});
+  const [head, setHead] = useState({ builtIn: 0, userBase: 192, userSlots: 0 });
+  const [uploading, setUploading] = useState(false);
   const [cur, setCur] = useState(0);
   const [sel, setSel] = useState(-1);
   const [dirty, setDirty] = useState(false);
@@ -194,9 +304,13 @@ export default function Touchpad({ onNote }) {
     return () => window.removeEventListener("beforeunload", stop);
   }, [dirty]);
 
-  const load = async (l = link.current) => {
-    const next = parsePages(await l.list("?"));
-    if (!icons.length) setIcons(parseIcons(await l.list("I")));
+  const loadIcons = async (l = link.current) => setIcons(parseIcons(await l.list("I")));
+
+  const load = async (l = link.current, withIcons = false) => {
+    const lines = await l.list("?");
+    const next = parsePages(lines);
+    setHead(parseHeader(lines[0]));
+    if (withIcons || !Object.keys(icons).length) await loadIcons(l);
     setPages(next);
     setCur((c) => Math.min(c, next.length - 1));
     setSel(-1);
@@ -252,6 +366,42 @@ export default function Touchpad({ onNote }) {
       onNote("Saved on the touchpad");
     } catch (e) {
       onNote(`Not saved: ${e.message}`);
+    }
+    setState(link.current ? "ready" : "idle");
+  };
+
+  /** Your icons' numbers, and the first free slot's (or null). */
+  const userIds = Array.from({ length: head.userSlots }, (_, k) => head.userBase + k);
+  const freeId = userIds.find((id) => !icons[id]) ?? null;
+
+  const sendIcon = async (alphas) => {
+    const id = freeId;
+    if (id === null) return;
+    setState("busy");
+    try {
+      const l = link.current, slot = id - head.userBase;
+      for (let r = 0; r < 40; r++) await l.ask(`U ${slot} ${r} ${rowHex(alphas, r)}`);
+      await l.ask(`W ${slot}`);
+      await loadIcons();
+      editKey((key) => { key.icon = id; });
+      setUploading(false);
+      onNote("Icon saved on the touchpad. Save the page to keep it on this button.");
+    } catch (e) {
+      onNote(`Icon not sent: ${e.message}`);
+    }
+    setState(link.current ? "ready" : "idle");
+  };
+
+  const deleteIcon = async (id) => {
+    const users = pages.reduce((n, p) => n + p.keys.filter((key) => key.icon === id).length, 0);
+    const note = users ? ` ${users} button${users > 1 ? "s use" : " uses"} it and will show no icon.` : "";
+    if (!confirm(`Delete this icon from the touchpad?${note}`)) return;
+    setState("busy");
+    try {
+      await link.current.ask(`X ${id - head.userBase}`);
+      await loadIcons();
+    } catch (e) {
+      onNote(e.message);
     }
     setState(link.current ? "ready" : "idle");
   };
@@ -327,7 +477,7 @@ export default function Touchpad({ onNote }) {
               <button key={i} type="button" className={"tp-key" + (i === sel ? " is-active" : "")}
                       style={{ background: css565(key.color) }}
                       title={key.run ? `Opens ${key.run}` : keyLabel(key.key)}
-                      onClick={() => setSel(i)}>
+                      onClick={() => { setSel(i); setUploading(false); }}>
                 <Icon bits={icons[key.icon]} />
                 <span>{key.label}</span>
               </button>
@@ -387,13 +537,46 @@ export default function Touchpad({ onNote }) {
               <div className="ctl">
                 <span className="ctl__label">Icon</span>
                 <div className="tp-icons">
-                  {icons.map((bits, i) => (
+                  {Array.from({ length: head.builtIn }, (_, i) => (
                     <button key={i} type="button" className={"tp-icon" + (i === k.icon ? " is-active" : "")}
                             aria-label={`Icon ${i + 1}`} onClick={() => editKey((key) => { key.icon = i; })}>
-                      <Icon bits={bits} size={32} />
+                      <Icon bits={icons[i]} size={32} />
                     </button>
                   ))}
                 </div>
+                {head.userSlots > 0 && (
+                  <>
+                    <span className="ctl__label tp-icons__mine">
+                      Your icons <span className="codes__count">{userIds.filter((id) => icons[id]).length} of {head.userSlots}</span>
+                    </span>
+                    <div className="tp-icons">
+                      {userIds.filter((id) => icons[id]).map((id) => (
+                        <span key={id} className="tp-icon-wrap">
+                          <button type="button" className={"tp-icon" + (id === k.icon ? " is-active" : "")}
+                                  aria-label={`Your icon ${id - head.userBase + 1}`}
+                                  onClick={() => editKey((key) => { key.icon = id; })}>
+                            <Icon bits={icons[id]} size={32} />
+                          </button>
+                          <button type="button" className="tp-icon__del" disabled={busy}
+                                  aria-label={`Delete your icon ${id - head.userBase + 1}`} title="Delete this icon"
+                                  onClick={() => deleteIcon(id)}>×</button>
+                        </span>
+                      ))}
+                      {freeId !== null && !uploading && (
+                        <button type="button" className="tp-icon tp-icon--add" disabled={busy}
+                                title="Upload an icon of your own" onClick={() => setUploading(true)}>
+                          <span aria-hidden="true">+</span><span className="tp-icon__cap">Upload</span>
+                        </button>
+                      )}
+                    </div>
+                    {uploading && (
+                      <IconUpload color={k.color} busy={busy} onSend={sendIcon} onCancel={() => setUploading(false)} />
+                    )}
+                    {freeId === null && (
+                      <p className="ctl__hint">All {head.userSlots} slots are used: delete one (×) to upload another.</p>
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="ctl">

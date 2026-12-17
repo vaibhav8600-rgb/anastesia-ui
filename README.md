@@ -384,6 +384,17 @@ see Win+letter, so Win is ticked by hand and the letter recorded. The checks
 match the firmware's: 11-character printable labels, and app names in the
 characters the touchpad can type.
 
+**Icons of your own.** Under the built-in icons, *Your icons* holds up to
+eight more, uploaded from any image the browser can read (PNG, SVG, JPEG…).
+The image is fitted into 34 px of the touchpad's 40, as its own icons are,
+and turned into the 16 levels of white the glass draws: a logo on a
+see-through background keeps its shape from its alpha, one on a solid
+background gives its dark parts, and Invert swaps either. A preview shows it
+on the button's colour, full size and as small as the glass shows it. It goes
+as forty `U <slot> <row> <hex>` lines and a `W <slot>`, and `X <slot>`
+deletes it (asking first, and saying how many buttons use it). The icons live
+on the touchpad, not in either repository: a brand's logo stays yours to use.
+
 The touchpad itself also changes a button: hold it, and pick one of its
 built-in shortcuts.
 
