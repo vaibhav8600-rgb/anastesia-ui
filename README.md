@@ -26,7 +26,8 @@ attached.
 
 Eight tabs. Seven match the original's shape; Firmware is ours.
 
-The keymap editor also opens on its own, from a link on the connect screen. It
+The keymap editor also opens on its own, from its card under "More tools" on
+the connect screen. It
 draws whatever the device reports over ZMK Studio's RPC, so it works with any
 ZMK board that has Studio enabled — no trackball, no stage, none of the twelve
 tabs of settings another firmware has never heard of.
@@ -35,8 +36,7 @@ A polling-rate test opens the same way, and needs no connection at all: it
 reads the pointer, not the device, so it works for any mouse. See
 [Polling rate](#polling-rate).
 
-The NEXUS Touchpad's shortcut editor opens the same way, from "Edit its
-shortcut buttons". See [NEXUS Touchpad shortcuts](#nexus-touchpad-shortcuts).
+The NEXUS Touchpad's shortcut editor opens the same way, from its card. See [NEXUS Touchpad shortcuts](#nexus-touchpad-shortcuts).
 
 | Tab | What it covers |
 | --- | --- |
@@ -313,9 +313,24 @@ and against a 1000 axis that is a flat line. That makes the vertical scale
 data-dependent, so the window's range is printed beside it; below a 2% spread
 it reads "steady" and draws flat rather than amplifying noise into a mountain.
 
+## The connect screen
+
+Under the connect buttons, **More tools** holds the three ways in that need no
+trackball: the keymap editor, the NEXUS Touchpad's shortcuts and the polling
+test, as glass cards with an icon, a name and what each is for. They were
+links in a sentence before, small print under the buttons, and went unnoticed.
+One row of three; a phone stacks them as a list. The two that need USB serial
+only show where the browser has it.
+
+The page arrives in pieces, the 3D model last, so a loading screen covers it
+until the model's first frame is drawn and the fonts are in (`src/boot.js`).
+It lives in `index.html` with its own styles, so it shows before any script
+runs, and it lifts after 6 s whatever happens: a device without WebGL draws no
+frame and says so straight away.
+
 ## Polling rate
 
-`src/PollRate.jsx`, opened from "Test its polling rate" on the connect screen.
+`src/PollRate.jsx`, opened from its card on the connect screen.
 It needs no connection, so it is not behind one: the reports it counts are the
 pointer events the page already receives.
 
@@ -348,8 +363,7 @@ above about 4kHz would be mostly quantisation.
 
 ## NEXUS Touchpad shortcuts
 
-`src/Touchpad.jsx`, opened from "Edit its shortcut buttons" on the connect
-screen. The [NEXUS Touchpad](https://github.com/vaibhav8600-rgb/nexus-touchpad)
+`src/Touchpad.jsx`, opened from its card on the connect screen. The [NEXUS Touchpad](https://github.com/vaibhav8600-rgb/nexus-touchpad)
 has a shortcut pad: four pages of up to twelve buttons, each a label, an icon,
 a colour and either a key combo or an app or link it opens through Windows'
 Run box. This edits them over USB, with no reflashing.

@@ -1974,24 +1974,6 @@ textarea.search { height: auto; min-height: 0; padding-block: 0.5rem; }
 .studio-only .actions__gap { flex: 0 0 1.5rem; }
 
 /* A button that reads as a link, for an aside rather than an action. */
-.linkish {
-  padding: 0;
-  border: 0;
-  min-height: 0;
-  background: none;
-  color: var(--accent-text);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.linkish:hover { color: var(--text); }
-
-.welcome__aside {
-  margin: 0.75rem 0 0;
-  font-size: var(--fs-body);
-  color: var(--muted);
-}
 
 /* ---------- modal ----------
    For the one thing that stops everything else working. A corner card can be
@@ -3245,3 +3227,49 @@ button.rail__item:hover { background: var(--glass-bg-3); }
 .tp-swatch--any { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
 .tp-swatch--any::-webkit-color-swatch-wrapper { padding: 0; opacity: 0; }
 .tp-intro { gap: 0.75rem; max-width: 40rem; }
+
+/* ---------- the landing page's other tools ---------- */
+
+/* Glass cards like the connect buttons' surface, so they read as part of the
+   page rather than as the small print under it. */
+.tools { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+.tools__title {
+  font-size: var(--fs-micro); font-weight: var(--fw-micro); letter-spacing: var(--ls-micro);
+  text-transform: uppercase; color: var(--muted-dim);
+}
+/* One row of three: two and one left the third looking like an afterthought.
+   A phone gets a list instead, icon beside the words. */
+.tools__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.tool {
+  display: grid; align-content: start; justify-items: start; gap: 0.2rem;
+  text-align: left; padding: 0.75rem 0.8rem 0.8rem;
+  font: inherit; color: var(--text); cursor: pointer;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  background:
+    linear-gradient(var(--glass-bg-2), var(--glass-bg-2)) padding-box,
+    var(--glass-border-2) border-box;
+  box-shadow: var(--glass-shadow-2), var(--glass-highlight-2);
+  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+.tool:hover {
+  transform: translateY(-2px);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 12%, var(--glass-bg-2)), color-mix(in srgb, var(--accent) 12%, var(--glass-bg-2))) padding-box,
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 70%, transparent), var(--line)) border-box;
+}
+.tool:active { transform: translateY(0); }
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool__icon {
+  display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-bottom: 0.35rem;
+  border-radius: 0.65rem; color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.tool__icon svg { width: 1.25rem; height: 1.25rem; }
+.tool__title { font-size: var(--fs-label); font-weight: 650; line-height: 1.25; }
+.tool__text { font-size: var(--fs-body); color: var(--muted); line-height: 1.3; }
+@media (max-width: 520px) {
+  .tools__grid { grid-template-columns: 1fr; }
+  .tool { grid-template-columns: auto 1fr; column-gap: 0.7rem; align-items: center; }
+  .tool__icon { grid-row: span 2; margin-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .tool, .tool:hover { transition: none; transform: none; } }
