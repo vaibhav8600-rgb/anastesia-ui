@@ -3273,3 +3273,5 @@ button.rail__item:hover { background: var(--glass-bg-3); }
   .tool__icon { grid-row: span 2; margin-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .tool, .tool:hover { transition: none; transform: none; } }
+.tp-edit__head { gap: 0.4rem; }
+.tp-edit__head .surface__title { margin-right: 0.25rem; }

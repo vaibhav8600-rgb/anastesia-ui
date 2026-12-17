@@ -342,7 +342,12 @@ export default function Touchpad({ onNote }) {
               </button>
             )}
           </div>
-          <p className="ctl__hint">On the touchpad itself, hold a button to swap it for a built-in one.</p>
+          <p className="ctl__hint">
+            {pg.keys.length >= 12
+              ? "This page is full (12). Remove a button to add a new one, or change one in place. "
+              : ""}
+            On the touchpad itself, hold a button to swap it for a built-in one.
+          </p>
         </section>
 
         <section className="surface tp-edit">
@@ -353,7 +358,24 @@ export default function Touchpad({ onNote }) {
             </>
           ) : (
             <>
-              <h3 className="surface__title">Button {sel + 1}</h3>
+              {/* At the top, not under the key list: down there Remove sat below the
+                  fold, looking like every other pill, and could not be found. */}
+              <div className="row row--wrap tp-edit__head">
+                <h3 className="surface__title">Button {sel + 1}</h3>
+                <div className="bar__spacer" />
+                <button className="pill" disabled={sel === 0} aria-label="Move left"
+                        onClick={() => { edit((p) => { [p.keys[sel - 1], p.keys[sel]] = [p.keys[sel], p.keys[sel - 1]]; }); setSel(sel - 1); }}>
+                  ← Move
+                </button>
+                <button className="pill" disabled={sel === pg.keys.length - 1} aria-label="Move right"
+                        onClick={() => { edit((p) => { [p.keys[sel + 1], p.keys[sel]] = [p.keys[sel], p.keys[sel + 1]]; }); setSel(sel + 1); }}>
+                  Move →
+                </button>
+                <button className="btn btn--danger"
+                        onClick={() => { edit((p) => { p.keys.splice(sel, 1); }); setSel(-1); }}>
+                  Remove button
+                </button>
+              </div>
 
               <div className="ctl">
                 <label className="ctl__label" htmlFor="tp-label">Label</label>
@@ -453,20 +475,6 @@ export default function Touchpad({ onNote }) {
                 </>
               )}
 
-              <div className="row row--wrap">
-                <button className="pill" disabled={sel === 0}
-                        onClick={() => { edit((p) => { [p.keys[sel - 1], p.keys[sel]] = [p.keys[sel], p.keys[sel - 1]]; }); setSel(sel - 1); }}>
-                  ← Move
-                </button>
-                <button className="pill" disabled={sel === pg.keys.length - 1}
-                        onClick={() => { edit((p) => { [p.keys[sel + 1], p.keys[sel]] = [p.keys[sel], p.keys[sel + 1]]; }); setSel(sel + 1); }}>
-                  Move →
-                </button>
-                <button className="pill pill--danger"
-                        onClick={() => { edit((p) => { p.keys.splice(sel, 1); }); setSel(-1); }}>
-                  Remove
-                </button>
-              </div>
             </>
           )}
         </section>
